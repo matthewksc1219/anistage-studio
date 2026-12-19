@@ -103,3 +103,8 @@ details{margin:12px 0}summary{cursor:pointer;font-weight:700;padding:10px 0;min-
 [data-ep-card]:active{cursor:grabbing}
 .badge.good{background:#e2f4e9}
 @media(max-width:720px){[data-ep-card] .row .btn{flex:1 1 auto}}
+/* v2.2.1 質素批次：無障礙/版面 */
+html,body{overflow-x:hidden}
+img,video,canvas{max-width:100%}
+details>summary{min-height:48px;display:flex;align-items:center;cursor:pointer;padding:6px 2px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

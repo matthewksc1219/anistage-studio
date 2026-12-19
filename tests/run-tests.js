@@ -83,7 +83,7 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 2.2.0',C.VERSION==='2.2.0'&&ver.version==='2.2.0');
+ok('version is 2.3.0',C.VERSION==='2.3.0'&&ver.version==='2.3.0');
 ok('ad visible adult free',C.adVisible({audience:'adult'})===true);
 ok('ad visible teen (non-personalised note in UI)',C.adVisible({audience:'teen'})===true);
 ['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
@@ -598,6 +598,18 @@ ok('material record/search',(()=>{const m=C.materialRecord('海邊片','video','
 ok('license ledger',C.licenseLedger({materials:[C.materialRecord('a','image','自己','自己擁有','')]}).length===1);
 ok('material note no bundle',C.MATERIAL_NOTE.includes('唔捆綁'));
 ok('v22 ui wired',allJs.includes('tabMaterials')&&allJs.includes('自己素材庫')&&allJs.includes('授權清單'));
+
+
+ok('quality checklist doc',fs.existsSync(path.join(root,'docs/QUALITY_CHECKLIST.md')));
+ok('a11y css guards',fs.readFileSync(path.join(root,'css/app.css'),'utf8').includes('prefers-reduced-motion'));
+
+
+ok('key slots 5 to 20',C.keySlotCount(3)===5&&C.keySlotCount(20)===20&&C.keySlotCount(99)===20);
+ok('key groups 8',C.KEY_GROUPS.length===8&&C.KEY_GROUPS.some(g=>g.id==='materials'));
+ok('key route free first',(()=>{const slots=[{role:'writer',provider:'openai',key:'x',unitPrice:1},{role:'writer',provider:'groq',key:'y'}];return C.keyRouteOrder(slots,'writer')[0]===1;})());
+ok('key fallback plan',C.keyFallbackPlan([{role:'writer',provider:'groq',key:'y'}],'writer').plain.includes('免費'));
+ok('recommended combo',C.recommendedKeyCombo().length===5);
+ok('key ui 20 grouped',allJs.includes('/20')&&allJs.includes('推薦組合')&&allJs.includes('keyFallbackPlan'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

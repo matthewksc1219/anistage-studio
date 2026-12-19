@@ -68,7 +68,7 @@ function confirmSend(previewText,onOk,meta){ const warn=costWarning();
 
 /* ---------- Keys (max 5 slots) ---------- */
 function loadKeys(){ const sess=JSON.parse(sessionStorage.getItem('anistage.keys')||'[]');
- const saved=store.get('keys',[]); const n=Math.min(10,Math.max(5,store.get('keySlots',5)));
+ const saved=store.get('keys',[]); const n=C.keySlotCount(store.get('keySlots',5));
  const out=[]; for(let i=0;i<n;i++) out.push(sess[i]||saved[i]||null); return out; }
 function keysForRole(role){ return loadKeys().map((k,i)=>({k,i})).filter(x=>x.k&&x.k.key&&(x.k.role===role)); }
 function saveKeySlot(i,data,remember){ const sess=JSON.parse(sessionStorage.getItem('anistage.keys')||'[]');
@@ -88,11 +88,20 @@ function costWarning(){ if(!project||!project.budget||!project.budget.amount)ret
  if(pct>=80)return '⚠️ 用量估算已達預算上限 '+Math.round(pct)+'%，留意成本。';
  return ''; }
 async function aiChat(slot,system,user){
- const url=slot.base.replace(/\/$/,'')+'/chat/completions';
- const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+slot.key},
-  body:JSON.stringify({model:slot.model,messages:[{role:'system',content:system},{role:'user',content:user}],temperature:0.7})});
- if(!res.ok) throw new Error('HTTP '+res.status+' '+(await res.text()).slice(0,300));
- const j=await res.json(); return j.choices&&j.choices[0]&&j.choices[0].message.content||''; }
+ const keys=loadKeys(); const order=C.keyRouteOrder(keys,slot.role||'writer');
+ const candidates=order.length?order.map(i=>keys[i]):[slot];
+ let lastErr=null;
+ for(const cand of candidates){ try{
+  const url=cand.base.replace(/\/$/,'')+'/chat/completions';
+  const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',
+   ...(cand.key?{'Authorization':'Bearer '+cand.key}:{})},
+   body:JSON.stringify({model:cand.model,messages:[{role:'system',content:system},{role:'user',content:user}],temperature:0.7})});
+  if(!res.ok) throw new Error('HTTP '+res.status+' '+(await res.text()).slice(0,300));
+  const j=await res.json();
+  logUsage({provider:cand.provider,task:'編劇',ok:true,estCost:cand.unitPrice||0});
+  return j.choices&&j.choices[0]&&j.choices[0].message.content||'';
+ }catch(e){ lastErr=e; logUsage({provider:cand.provider,task:'編劇',ok:false,estCost:0}); } }
+ throw lastErr||new Error('全部後備 Key 都失敗，本機版已保留'); }
 async function aiImage(slot,prompt,size){
  const url=slot.base.replace(/\/$/,'')+'/images/generations';
  const res=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+slot.key},
@@ -3104,8 +3113,17 @@ function renderKeys(){ const el=$('#view-keys'); const keys=loadKeys();
  </div></details>
  <p class="small muted">${t('keySafety')}</p>
  ${project&&project.audience==='teen'?`<div class="why">⚠️ ${t('teenNote')}</div>`:''}
- ${keys.map((k,i)=>keySlotHtml(k,i)).join('')}
- <div class="row"><button class="btn secondary" id="addSlot" ${keys.length>=10?'disabled':''}>＋ 加 Agent 槽位（${keys.length}/10）</button></div>
+ ${settings.mode!=='pro'?`<div class="why"><strong>😊 一般模式推薦組合（唔使一次過搞晒）</strong><br>
+ ${C.recommendedKeyCombo().map(r=>'・'+esc(r.zh)).join('<br>')}
+ <br><span class="small muted">下面按用途分組收起，撳開先填；進階模式見全部 20 槽。</span></div>`:''}
+ ${C.KEY_GROUPS.map(g=>{const idx=keys.map((k,i)=>i).filter(i=>!keys[i]||keys[i].role===g.id||(i<5&&g.id==='writer'&&!keys[i]));
+   const groupIdx=g.id==='writer'?keys.map((k,i)=>i).filter(i=>!keys[i]||keys[i].role==='writer'):
+    keys.map((k,i)=>i).filter(i=>keys[i]&&keys[i].role===g.id);
+   if(!groupIdx.length)return '';
+   return '<details '+(settings.mode==='pro'?'open':'')+'><summary><strong>'+g.zh+'（'+groupIdx.length+' 槽）</strong> '+
+    '<span class="small muted">'+esc(C.keyFallbackPlan(keys,g.id).plain)+'</span></summary>'+
+    groupIdx.map(i=>keySlotHtml(keys[i],i)).join('')+'</details>';}).join('')}
+ <div class="row"><button class="btn secondary" id="addSlot" ${keys.length>=20?'disabled':''}>＋ 加 Agent 槽位（${keys.length}/20，預設 5 逐步加）</button></div>
  <div class="shot"><h3>💰 你嘅成本守門</h3>
  <p class="small muted">全部 AI 用你自己嘅 Agent Key，費用由你自己供應商帳戶承擔。預算上限同單價都係你自填估算，實際收費以供應商為準。記得喺供應商後台設用量上限，共用電腦唔好勾「記住」。</p>
  <div class="two"><label class="field"><span>每項目預算上限金額</span>
@@ -3119,13 +3137,13 @@ function renderKeys(){ const el=$('#view-keys'); const keys=loadKeys();
  </div><button class="btn small danger" id="usageClear">清除用量紀錄</button></details></div></div>`;
  bindSpecialGuides();
  keys.forEach((k,i)=>bindKeySlot(i));
- const addB=$('#addSlot'); if(addB)addB.onclick=()=>{store.set('keySlots',Math.min(10,loadKeys().length+1));renderKeys();};
+ const addB=$('#addSlot'); if(addB)addB.onclick=()=>{store.set('keySlots',C.keySlotCount(loadKeys().length+1));renderKeys();};
  const bs=$('#budgetSave'); if(bs)bs.onclick=()=>{ensureProject();
    project.budget={amount:Number($('#budgetAmt').value)||0,currency:$('#budgetCur').value};
    saveProject();toast('預算上限已儲存（估算守門）');renderKeys();};
  const uc=$('#usageClear'); if(uc)uc.onclick=()=>{store.set('usageLog',[]);renderKeys();};
 }
-function keySlotHtml(k,i){ const roles=[['writer',t('roleWriter')],['image',t('roleImage')],['video',t('roleVideo')],['voice',t('roleVoice')],['reviewer',t('roleReviewer')]];
+function keySlotHtml(k,i){ const roles=[['writer',t('roleWriter')],['image',t('roleImage')],['video',t('roleVideo')],['voice',t('roleVoice')],['music','音樂音效'],['materials','素材庫'],['reviewer',t('roleReviewer')],['local','本地 Agent']];
  return `<div class="shot"><div class="shot-head"><strong>${t('keySlot')} ${i+1}</strong>
  ${k&&k.key?'<span class="badge good">已設定（遮罩顯示）</span>':'<span class="badge">未設定</span>'}</div>
  <div class="two">
