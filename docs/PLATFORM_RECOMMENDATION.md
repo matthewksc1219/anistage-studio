@@ -6,7 +6,7 @@
 - 公開平台：GitHub **公開倉庫** `matthewksc1219/anistage-studio` + GitHub Pages。
 - 預定網址：https://matthewksc1219.github.io/anistage-studio/ （部署後實測為準，唔好未實測就當已上線）。
 - 只上 GitHub，唔放 Cloudflare（平台定案：只有港里知放 Cloudflare）。
-- 公開網站唔等於開源授權，保留所有權利，見 LICENSE。
+- 本項目以 MIT License 開源，見 LICENSE：免費、任何人可用。
 
 ## 點解揀 GitHub Pages
 | 平台 | 受眾 | 費用 | 審核 | 地區 | 變現 | 私隱 |

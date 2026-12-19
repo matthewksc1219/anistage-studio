@@ -9,7 +9,7 @@
 - 生成內容嘅版權、肖像、聲音、品牌同發布責任由用戶自己負責；發布前核查供應商條款、素材授權同發布平台政策，並按需要披露 AI 生成。
 - 唔好生成違法、侵犯版權、冒充真人或誤導他人嘅內容；唔好輸入個人資料、密碼或未授權素材。
 - 兒童使用要有家長／教師陪同（兒童陪同模式會收起 Key 中心同發布建議）；青少年綁卡或付費前先問家長。
-- 本網站公開使用唔等於開源授權，程式碼保留所有權利，見 LICENSE。
+- 本項目以 MIT License 開源，見 LICENSE：免費、任何人可用。
 
 ## 条款（简体中文）
 - 本平台免费提供「按现状」使用，不保证 AI 生成结果准确、可用或适合任何用途。
@@ -27,4 +27,4 @@
 - Copyright, likeness, voice, brand and publishing responsibility for generated content rests with you; check provider terms, asset licences and platform policies before publishing, and disclose AI generation where required.
 - Do not generate unlawful, infringing, impersonating or misleading content; do not enter personal data, passwords or unauthorised material.
 - Children must use this with a parent or teacher (kids companion mode hides the Key centre and publishing suggestions); teens should ask a parent before linking a card or paying.
-- Public use of this website does not grant an open-source licence; all rights reserved, see LICENSE.
+- This project is open source under the MIT License; see LICENSE. Free for anyone to use.
