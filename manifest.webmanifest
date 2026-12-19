@@ -1,0 +1,30 @@
+{
+  "name": "逐幀工坊 AniStage Studio",
+  "short_name": "逐幀工坊",
+  "description": "公開免費 AI 動畫製作平台：引導問卷問清時長格式風格，劇本、資產庫、分鏡、關鍵幀、樣片、輸出。無需帳號，AI 用你自己嘅 Agent API Key。",
+  "lang": "zh-Hant-HK",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#1b1f4b",
+  "theme_color": "#1b1f4b",
+  "icons": [
+    {
+      "src": "assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
