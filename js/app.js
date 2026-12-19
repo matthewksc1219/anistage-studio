@@ -592,7 +592,7 @@ function bindGuideBar(p){
 function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=project;
  const tabs=[...(p.kind==='series'?[['series',t('tabSeries')],['bible',t('tabBible')]]:[]),
   ['script',t('tabScript')],['rewrite',t('tabRewrite')],['assets',t('tabAssets')],['character',t('tabCharacter')],['consistency',t('tabConsistency')],['comfy',t('tabComfy')],['resources',t('tabResources')],['board',t('tabBoard')],['frames',t('tabFrames')],
-  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['export',t('tabExport')],['flow',t('tabFlow')]];
+  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['more',t('tabMore')],['export',t('tabExport')],['flow',t('tabFlow')]];
  el.innerHTML=`<div class="card" style="margin-top:0">
   <div class="shot-head"><h2 style="margin:0">${esc(p.title||'未命名動畫')}${p.sample?` <span class="badge warm">${t('sampleTag')}</span>`:''}</h2>
   <span class="badge">${p.kind==='series'?'📚 '+((p.series&&p.series.episodes)||[]).length+' '+t('episodesUnit')+' · ':''}${p.duration}${t('seconds')}${p.kind==='series'?'/集':''} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)} · ${p.scenes.length} ${t('shotsUnit')}</span></div>
@@ -614,7 +614,7 @@ function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=pr
  $('#nlApply').onclick=applyNlEdit;
  $('#nlInput').addEventListener('keydown',e=>{if(e.key==='Enter')applyNlEdit();});
  ({series:tabSeries,bible:tabBible,script:tabScript,rewrite:tabRewrite,assets:tabAssets,character:tabCharacter,consistency:tabConsistency,comfy:tabComfy,resources:tabResources,board:tabBoard,frames:tabFrames,animate:tabAnimate,
-   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
+   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,more:tabMore,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
 }
 function applyNlEdit(){ const cmd=$('#nlInput').value.trim(); if(!cmd)return;
  const r=C.parseEditCommand(cmd,project); const box=$('#nlResult');
@@ -2576,6 +2576,76 @@ function tabFx(el){ const p=project;
   list.push(C.publishReminder($('#fxPubPlatform').value,when,p.title));
   store.set('publishReminders',list); renderReminders();
   toast('提醒已加（本機，唔會自動上載）'); };
+}
+
+
+function tabMore(el){ const p=project;
+ el.innerHTML=`<div class="card"><h2>📚 ${t('moreTitle')}</h2><p class="muted">${t('moreNote')}</p>
+ <details open><summary><strong>📄 文件變動畫</strong></summary>
+ <p class="small">${esc(C.DOC_FORMAT_NOTE)}</p>
+ <label class="field"><span>上載 txt／md，或貼文章</span><input type="file" id="moDocFile" accept=".txt,.md,text/plain"></label>
+ <label class="field"><span>文章內容</span><textarea id="moDocText" placeholder="貼上文章，系統本機拆成一鏡一鏡"></textarea></label>
+ <button class="btn" id="moDocGo">拆成分鏡</button></details>
+ <details><summary><strong>📖 繪本朗讀模式</strong></summary>
+ <p class="small">將分鏡變繪本頁，大字加廣東話朗讀，小朋友跟住睇。</p>
+ <div id="moBook">${C.pictureBookPages(p.scenes).map(pg=>'<div class="why"><strong>第 '+pg.page+' 頁</strong><br><span style="font-size:1.3em">'+esc(pg.text)+'</span><br><button class="btn small secondary" data-read="'+esc(pg.text)+'">🔊 朗讀呢頁</button></div>').join('')||'未有分鏡，先去劇本頁生成。'}</div></details>
+ <details><summary><strong>✝️ 聖經故事模式（教會零廣告）</strong></summary>
+ <div class="why">${C.bibleStoryPlan('','').rules.map(esc).join('<br>')}</div>
+ <div class="two"><label class="field"><span>經文出處</span><input type="text" id="moPassage" placeholder="例如：創世記 1:1"></label>
+ <label class="field"><span>經文原句（鎖定唔准改）</span><input type="text" id="moVerse" placeholder="起初，神創造天地。"></label></div>
+ <button class="btn" id="moBibleGo">出聖經故事分鏡（開教會模式）</button></details>
+ <details><summary><strong>🔀 互動分支動畫</strong></summary>
+ <p class="small">寫節點同選擇，匯出互動 HTML，觀眾㩒選擇決定結局。一行一個節點：標題|內容|選擇1&gt;節點編號,選擇2&gt;節點編號</p>
+ <label class="field"><span>分支腳本</span><textarea id="moBranch">開始|小鴨企喺池邊|跳落水&gt;n2,唔敢&gt;n3
+n2|小鴨游得好開心|
+n3|朋友鼓勵佢|再試一次&gt;n2</textarea></label>
+ <button class="btn" id="moBranchGo">⬇ 匯出互動 HTML</button>
+ <div id="moBranchBox" class="small"></div></details>
+ <details><summary><strong>🖼 回憶相簿動畫</strong></summary>
+ <label class="field"><span>上載相（可多選，只喺你部裝置）</span><input type="file" id="moPhotos" accept="image/*" multiple></label>
+ <label class="field"><span>主題</span><input type="text" id="moTheme" placeholder="例如：婆婆八十大壽"></label>
+ <button class="btn warm" id="moAlbumGo">變相簿動畫</button></details></div>${adSlot()}`;
+ bindAd();
+ $('#moDocFile').onchange=e=>{const f=e.target.files[0];if(!f)return;
+  f.text().then(txt=>{$('#moDocText').value=txt;});};
+ $('#moDocGo').onclick=()=>{ const scenes=C.docToScenes($('#moDocText').value,12);
+  if(!scenes.length){toast('先貼文章內容');return;}
+  p.scenes=scenes; saveProject(); studioTab='board'; render();
+  toast('已拆成 '+scenes.length+' 鏡'); };
+ $$('[data-read]').forEach(b=>b.onclick=()=>readAloud(b.dataset.read));
+ $('#moBibleGo').onclick=()=>{ const plan=C.bibleStoryPlan($('#moPassage').value,$('#moVerse').value);
+  p.church=true; p.title='聖經故事：'+plan.passage;
+  p.scenes=plan.scenes.map((s,i)=>({index:i+1,beat:s.beat,action:s.action,dialogue:s.subtitle,
+   subtitle:s.subtitle,seconds:s.seconds,shotSize:'中景',camera:'緩慢推近',speed:'慢',sfx:'',
+   assetRefs:[],review:'pending',verbatim:i===0}));
+  saveProject(); studioTab='animate'; render();
+  toast('教會模式已開：零廣告，經文原句鎖定'); };
+ $('#moBranchGo').onclick=()=>{ const nodes=$('#moBranch').value.split('\n')
+   .map(x=>x.trim()).filter(Boolean).map((line,i)=>{ const parts=line.split('|');
+    const title=parts[0]||('節點 '+(i+1));
+    const id=/^n\d+$/.test(title)?title:'n'+(i+1);
+    return {id,title:title===id?'節點 '+(i+1):title,text:parts[1]||'',
+     choices:(parts[2]||'').split(',').map(x=>x.trim()).filter(Boolean).map(c=>{
+      const m=c.split('>');return {label:m[0],to:(m[1]||'').trim()};})}; });
+  const graph=C.branchGraph(nodes);
+  $('#moBranchBox').textContent=graph.plain;
+  if(graph.ok)downloadText((p.title||'anistage')+'-interactive.html',
+   C.interactiveHtml(p.title,graph),'text/html;charset=utf-8'); };
+ $('#moAlbumGo').onclick=()=>{ const files=[...$('#moPhotos').files];
+  if(!files.length){toast('先揀相');return;}
+  const plan=C.memoryAlbumPlan(files.length,$('#moTheme').value);
+  p.title=plan.theme+'相簿'; p.duration=plan.totalSeconds;
+  p.scenes=files.map((f,i)=>({index:i+1,beat:'回憶 '+(i+1),
+   action:'相片'+plan.transitions[i%3]+'，溫暖色調',dialogue:'',subtitle:plan.theme,
+   seconds:plan.secondsPerPhoto,shotSize:'全景',camera:plan.transitions[i%3],
+   speed:'慢',sfx:'',assetRefs:[],review:'pending'}));
+  let done=0; files.forEach((f,i)=>{ const img=new Image();
+   img.onload=()=>{ const cv=document.createElement('canvas');
+    cv.width=960;cv.height=960*img.height/img.width;
+    cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+    p.scenes[i].frame=cv.toDataURL('image/png');
+    if(++done===files.length){saveProject();studioTab='animate';render();toast(plan.plain);} };
+   img.src=URL.createObjectURL(f); }); };
 }
 
 function tabVoice(el){ const p=project; let t=0;

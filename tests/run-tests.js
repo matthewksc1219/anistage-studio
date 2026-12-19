@@ -83,7 +83,7 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 1.6.0',C.VERSION==='1.6.0'&&ver.version==='1.6.0');
+ok('version is 1.7.0',C.VERSION==='1.7.0'&&ver.version==='1.7.0');
 ok('ad visible adult free',C.adVisible({audience:'adult'})===true);
 ok('ad visible teen (non-personalised note in UI)',C.adVisible({audience:'teen'})===true);
 ['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
@@ -546,6 +546,16 @@ ok('upscale honest',C.upscalePlan('upscale').local.includes('唔扮')&&C.upscale
 ok('batch queue',(()=>{let q=C.batchQueueReducer([],{type:'add',title:'a'});q=C.batchQueueReducer(q,{type:'progress',id:q[0].id,progress:100});return q[0].status==='完成';})());
 ok('publish reminder local',C.publishReminder('YouTube','2026-12-20T20:00','片').plain.includes('唔會自動上載')&&C.dueReminders([{when:'2020-01-01T00:00'}],'2026-01-01T00:00:00Z').length===1);
 ok('v16 ui wired',allJs.includes('tabFx')&&allJs.includes('手繪塗鴉')&&allJs.includes('綠幕去背'));
+
+
+/* v1.7.0 */
+ok('doc to scenes',C.docToScenes('第一段內容講故事開始。\n\n第二段內容講主角出發去冒險。',12).length>=1&&C.DOC_FORMAT_NOTE.includes('唔扮支援'));
+ok('picture book',C.pictureBookPages([{subtitle:'小鴨游水'}])[0].readAloud===true);
+ok('bible locked zero ads',(()=>{const b=C.bibleStoryPlan('創世記 1:1','起初，神創造天地。');return b.locked&&b.ads===false&&b.rules.join('').includes('零廣告');})());
+ok('branch graph',C.branchGraph([{id:'n1',choices:[{label:'去',to:'n2'}]},{id:'n2',choices:[]}]).ok&&!C.branchGraph([{id:'n1',choices:[{label:'去',to:'n9'}]}]).ok);
+ok('interactive html',C.interactiveHtml('測試',C.branchGraph([{id:'n1',title:'開始',text:'hi',choices:[]}])).includes('結局'));
+ok('memory album',C.memoryAlbumPlan(10,'生日').totalSeconds===40);
+ok('v17 ui wired',allJs.includes('tabMore')&&allJs.includes('聖經故事模式')&&allJs.includes('互動分支'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);
