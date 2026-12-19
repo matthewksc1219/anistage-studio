@@ -83,7 +83,7 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 2.3.0',C.VERSION==='2.3.0'&&ver.version==='2.3.0');
+ok('version is 2.3.1',C.VERSION==='2.3.1'&&ver.version==='2.3.1');
 ok('ad visible adult free',C.adVisible({audience:'adult'})===true);
 ok('ad visible teen (non-personalised note in UI)',C.adVisible({audience:'teen'})===true);
 ['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
@@ -610,6 +610,11 @@ ok('key route free first',(()=>{const slots=[{role:'writer',provider:'openai',ke
 ok('key fallback plan',C.keyFallbackPlan([{role:'writer',provider:'groq',key:'y'}],'writer').plain.includes('免費'));
 ok('recommended combo',C.recommendedKeyCombo().length===5);
 ok('key ui 20 grouped',allJs.includes('/20')&&allJs.includes('推薦組合')&&allJs.includes('keyFallbackPlan'));
+
+
+ok('ipad css breakpoints',(()=>{const css=fs.readFileSync(path.join(root,'css/app.css'),'utf8');
+ return css.includes('safe-area-inset')&&css.includes('max-width:1180px')&&css.includes('Split View');})());
+ok('ipad pencil+shortcuts+pwa',allJs.includes("pointerType==='pen'")&&allJs.includes('加入主畫面')&&allJs.includes('快捷鍵'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

@@ -108,3 +108,26 @@ html,body{overflow-x:hidden}
 img,video,canvas{max-width:100%}
 details>summary{min-height:48px;display:flex;align-items:center;cursor:pointer;padding:6px 2px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+/* v2.3.1 iPad 優化 */
+body{padding-bottom:env(safe-area-inset-bottom)}
+.topbar{padding-top:calc(10px + env(safe-area-inset-top))}
+main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
+@media(min-width:768px) and (max-width:1180px){
+ .tabs button{min-height:52px;padding:12px 20px}
+ .btn{min-height:52px}
+ [data-bd-card],[data-ep-card]{touch-action:pan-y}
+}
+@media(min-width:1024px) and (orientation:landscape){
+ #view-studio .card{max-width:none}
+ #tabBody .two{grid-template-columns:1fr 1fr}
+ .stage{max-height:62vh;width:auto;margin:0 auto;display:block}
+}
+@media(max-width:820px) and (orientation:portrait){
+ .two,.three{grid-template-columns:1fr}
+ .hero{padding:24px 18px}
+}
+@media(max-width:600px){ /* Split View 窄分屏 */
+ .topbar{flex-wrap:wrap}.brand-text small{display:none}
+ .choice-grid{grid-template-columns:1fr}
+}
+canvas{touch-action:none}

@@ -179,6 +179,9 @@ function renderHome(){ const el=$('#view-home');
  ${tr.map(p=>`<div class="shot"><div class="shot-head"><strong>${esc(p.title||p.idea||'未命名')}</strong></div>
  <div class="row"><button class="btn small" data-restore="${p.id}">↩️ 還原</button>
  <button class="btn small danger" data-purge="${p.id}">永久刪除</button></div></div>`).join('')}</div>`:'';})()}
+ <div class="card"><h2>📱 iPad／手機加入主畫面（全屏用）</h2>
+ <p class="muted">Safari 開呢個網站 → 撳分享掣 →「加入主畫面」→ 之後好似 App 咁全屏開，唔使每次打網址。iPad 直向單欄、橫向雙欄，Split View 分屏都唔亂版；Apple Pencil 可以手繪塗鴉同標註；檔案 App／相簿可以直接匯入相片音樂，匯出檔案去檔案 App。橫直切換進度唔會唔見（自動儲存喺裝置）。</p>
+ <p class="small muted">外接鍵盤快捷鍵：Ctrl／⌘+S 儲存、1–5 切換主要分頁、? 開說明。真機項目（Pencil 壓感、Safari 工具列、安全區）待 iPad 實測。</p></div>
  ${adSlot()}`;
  bindAd();
  let hMode='wizard';
@@ -2526,13 +2529,13 @@ function tabFx(el){ const p=project;
  <button class="btn" id="fxPubAdd">加提醒</button>
  <div id="fxPubBox" class="small"></div></details></div>${adSlot()}`;
  bindAd();
- const cv=$('#fxDraw'),ctx=cv.getContext('2d'); ctx.lineWidth=8;ctx.lineCap='round';
+ const cv=$('#fxDraw'),ctx=cv.getContext('2d'); ctx.lineWidth=8;ctx.lineCap='round'; /* Apple Pencil: pointer events + pressure */
  let drawing=false,last=null;
  const pos=e=>{const r=cv.getBoundingClientRect();
   return {x:(e.clientX-r.left)*cv.width/r.width,y:(e.clientY-r.top)*cv.height/r.height};};
  cv.addEventListener('pointerdown',e=>{drawing=true;last=pos(e);});
  cv.addEventListener('pointermove',e=>{ if(!drawing)return; const pt=pos(e);
-  ctx.strokeStyle=$('#fxColor').value; ctx.beginPath();
+  ctx.strokeStyle=$('#fxColor').value; ctx.lineWidth=e.pointerType==='pen'?4+(e.pressure||.5)*10:8; ctx.beginPath();
   ctx.moveTo(last.x,last.y);ctx.lineTo(pt.x,pt.y);ctx.stroke(); last=pt; });
  ['pointerup','pointerleave'].forEach(ev=>cv.addEventListener(ev,()=>drawing=false));
  $('#fxClear').onclick=()=>ctx.clearRect(0,0,cv.width,cv.height);
