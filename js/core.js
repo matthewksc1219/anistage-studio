@@ -1,7 +1,7 @@
 /* AniStage Studio core — pure logic, testable in Node and browser. No network, no keys. */
 (function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(); else root.AniCore = factory(); })(typeof self !== 'undefined' ? self : this, function () {
 'use strict';
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const STYLES = [
  {id:'anime-film',zh:'日系動漫電影',en:'Anime Film',palette:['#2b4c7e','#f2a65a','#f7e8d0','#7fb3d5'],prompt:'Japanese anime film style, clean line art, cel shading with soft gradients, cinematic lighting, adult proportions',neg:'chibi, deformed hands, extra fingers, watermark, text'},
  {id:'picture-book',zh:'兒童繪本',en:'Children Picture Book',palette:['#7bc47f','#ffd93d','#fff6e5','#6ec6ca'],prompt:'warm children picture book illustration, rounded shapes, soft gouache, gentle colours',neg:'scary, dark horror, photorealistic, watermark'},
@@ -84,9 +84,11 @@ function shotPrompt(p,scene,assets){
   const chars=(p.characters||[]).map(c=>`${c.name}: ${[c.appearance,c.outfit,c.locked].filter(Boolean).join(', ')}`).join(' | ');
   const actionEn=expandRefs(scene.action,assets||[]);
   const refs=(scene.assetRefs||[]).map(r=>{const a=assetByRef(assets,r);return a?`${a.type} ${a.name}: ${[a.locked,a.appearance].filter(Boolean).join(', ')}`:'';}).filter(Boolean).join(' | ');
-  return {
-   image:`${st.prompt}. ${scene.shotSize} shot. ${actionEn}. Characters (keep identical across shots): ${chars||'main character as described'}. ${refs} Aspect ratio ${p.ratio||'16:9'}, ${p.resolution||'1080p'}, consistent character design, no text.`,
-   video:`Animate this keyframe: ${scene.cameraEn}, speed ${scene.speed||'normal'}, ${scene.seconds}s, ${p.fps||24}fps feel. Action: ${actionEn}${scene.actionTag?' ('+scene.actionTag+')':''}${scene.expression?', expression: '+scene.expression:''}${scene.mouth?', mouth shape: '+scene.mouth:''}. Keep character appearance, outfit and style locked to the reference frame; smooth motion, no morphing, no extra limbs.${scene.lipSync?' Lip-sync to the provided dialogue audio.':''}`,
+  const frozen=p.styleBible&&p.styleBible.frozen?styleRecipeText(p.styleBible):'';
+ const anchors=anchorText(p.characters||[]);
+ return {
+   image:`${st.prompt}. ${frozen} ${anchors} ${scene.shotSize} shot. ${actionEn}. Characters (keep identical across shots): ${chars||'main character as described'}. ${refs} Aspect ratio ${p.ratio||'16:9'}, ${p.resolution||'1080p'}, consistent character design, no text.`,
+   video:`${frozen} ${anchors} Animate this keyframe: ${scene.cameraEn}, speed ${scene.speed||'normal'}, ${scene.seconds}s, ${p.fps||24}fps feel. Action: ${actionEn}${scene.actionTag?' ('+scene.actionTag+')':''}${scene.expression?', expression: '+scene.expression:''}${scene.mouth?', mouth shape: '+scene.mouth:''}. Keep character appearance, outfit and style locked to the reference frame; smooth motion, no morphing, no extra limbs.${scene.lipSync?' Lip-sync to the provided dialogue audio.':''}`,
    negative:st.neg+', morphing, flicker, inconsistent character, changing outfit',
    firstFrame:'用本鏡關鍵幀做首幀；如平台支援尾幀，用下一鏡關鍵幀做尾幀，令轉場連貫。',
    zh:`${st.zh}風格，${scene.shotSize}，${scene.camera}，${scene.seconds}秒。${expandRefs(scene.action,assets||[])}。角色外貌服裝全片鎖定，唔好變樣。`};
@@ -186,5 +188,1605 @@ function adVisible(ctx){ ctx=ctx||{};
   if(ctx.church||ctx.focus) return false;
   if(['kids','senior','sen','church'].includes(ctx.audience)) return false;
   return true; }
-return {VERSION,adVisible,STYLES,FORMATS,estimate,splitShots,generateScript,styleById,expandRefs,assetByRef,shotPrompt,buildSrt,buildCsv,fmtSrtTime,guessProvider,PROVIDERS,TEMPLATES,parseEditCommand,stripSecrets,totalSeconds,clamp};
+
+/* ---------- Series / novel-to-episodes (v1.2.0, all on-device) ---------- */
+const EP_STATUS=['todo','script','board','animatic','done'];
+const EP_STATUS_ZH={todo:'未開始',script:'劇本',board:'分鏡',animatic:'樣片',done:'完成'};
+function countChars(text){ return String(text||'').replace(/\s/g,'').length; }
+const CHAPTER_RE=/^\s{0,3}(?:#{1,3}\s*)?(第\s*[0-9一二三四五六七八九十百千萬零兩]+\s*[章節回卷部篇][^\n]{0,40}|Chapter\s+\d+[^\n]{0,40}|CHAPTER\s+\d+[^\n]{0,40}|\d{1,4}\s*[.、．]\s*\S[^\n]{0,40})\s*$/;
+function detectChapters(text){
+  const src=String(text||''); const lines=src.split('\n'); const heads=[]; let pos=0;
+  lines.forEach(line=>{ const m=line.match(CHAPTER_RE);
+    if(m) heads.push({title:m[1].trim(),start:pos});
+    pos+=line.length+1; });
+  return heads.map((h,i)=>{ const end=i+1<heads.length?heads[i+1].start:src.length;
+    return {index:i+1,title:h.title,start:h.start,end,charCount:countChars(src.slice(h.start,end))}; });
+}
+function suggestEpisodes(text,episodeDurationSec){
+  const total=countChars(text); const mins=Math.max(0.25,(Number(episodeDurationSec)||60)/60);
+  // Assumption (stated in UI): ~350 source chars adapt into 1 minute of animation.
+  const perEp=Math.round(mins*350);
+  const suggested=total?Math.max(1,Math.ceil(total/perEp)):0;
+  return {totalChars:total,charsPerEpisode:perEp,
+    charsRange:[Math.round(mins*250),Math.round(mins*500)],
+    suggested,range:[total?Math.max(1,Math.ceil(total/(mins*500))):0,
+                      total?Math.max(1,Math.ceil(total/(mins*250))):0],
+    assumption:'按每分鐘動畫約改編 350 字原文估算（對白會濃縮）；實際視乎改編密度。'};
+}
+function splitSentences(text){
+  const parts=String(text||'').match(/[^。！？!?…\n]+[。！？!?…]*[」』"']?\s*/g)||[];
+  return parts.map(x=>x.trim()).filter(Boolean);
+}
+function splitUnits(text){ // paragraphs first, long paragraphs -> sentences; never cut mid-sentence
+  const units=[];
+  String(text||'').split(/\n{1,}/).map(x=>x.trim()).filter(Boolean).forEach(para=>{
+    if(countChars(para)<=600) units.push(para);
+    else splitSentences(para).forEach(s=>units.push(s));
+  });
+  return units;
+}
+function chunkByTarget(text,targetChars){
+  const units=splitUnits(text); const chunks=[]; let cur=[];
+  const curLen=()=>countChars(cur.join('\n'));
+  units.forEach(u=>{ if(cur.length&&curLen()+countChars(u)>targetChars&&curLen()>=targetChars*0.55){
+      chunks.push(cur.join('\n\n')); cur=[u]; } else cur.push(u); });
+  if(cur.length)chunks.push(cur.join('\n\n'));
+  return chunks.length?chunks:[''];
+}
+
+function chunkByCount(text,count){
+  const units=splitUnits(text); const n=Math.max(1,Math.min(Math.round(count)||1,units.length||1));
+  if(n<=1)return [String(text||'').trim()];
+  const lens=units.map(countChars); const total=lens.reduce((a,b)=>a+b,0);
+  const bounds=[]; let acc=0,ui=0;
+  for(let k=1;k<n;k++){ const goal=total*k/n; let best=ui,bestDiff=Infinity,run=acc;
+    for(let j=ui;j<units.length-(n-k);j++){ run+=lens[j];
+      const d=Math.abs(run-goal); if(d<bestDiff){bestDiff=d;best=j;} if(run>goal&&d>bestDiff)break; }
+    bounds.push(best); acc=lens.slice(0,best+1).reduce((a,b)=>a+b,0); ui=best+1; }
+  const chunks=[]; let prev=0;
+  bounds.forEach(b=>{chunks.push(units.slice(prev,b+1).join('\n\n'));prev=b+1;});
+  chunks.push(units.slice(prev).join('\n\n'));
+  return chunks.filter(c=>c.trim());
+}
+function firstSentence(text,max){ const s=splitSentences(text)[0]||String(text||'').trim();
+  return s.slice(0,max||90); }
+function lastSentence(text,max){ const ss=splitSentences(text); const s=ss[ss.length-1]||'';
+  return s.slice(0,max||90); }
+function makeEpisodes(chunks,opts){
+  opts=opts||{}; const dur=Number(opts.episodeDuration)||60; const est=estimate(dur);
+  const eps=chunks.map((chunk,i)=>{
+    const chs=detectChapters(chunk);
+    const titleLine=(chunk.split('\n').find(l=>l.trim())||'').trim();
+    const title=chs.length?chs[0].title.replace(/^#{1,3}\s*/,'').slice(0,40)
+      :(titleLine.length<=28?titleLine:'第 '+(i+1)+' 集');
+    return {id:'ep'+(i+1)+'-'+Math.abs(chunk.length*31+i),index:i+1,title,
+      synopsis:firstSentence(chunk.replace(CHAPTER_RE,''),110),
+      hook:firstSentence(chunk,90),cliffhanger:lastSentence(chunk,90),
+      recap:'',nextPreview:'',estShots:est.shots,estDuration:dur,status:'todo',
+      sourceRange:{label:chs.length?(chs[0].title+(chs.length>1?' ～ '+chs[chs.length-1].title:'')):'原文第 '+(i+1)+' 部分',
+        chapters:chs.map(c=>c.title),charCount:countChars(chunk)},
+      sourceText:chunk,scenes:[]};
+  });
+  eps.forEach((ep,i)=>{ ep.recap=i===0?'（首集，唔使回顧）':'上集回顧：'+(eps[i-1].synopsis||eps[i-1].title);
+    ep.nextPreview=i===eps.length-1?'（大結局，唔使預告）':'下集預告：'+(eps[i+1].hook||eps[i+1].title); });
+  return eps;
+}
+function planEpisodes(text,opts){
+  opts=opts||{}; const src=String(text||'');
+  const dur=Number(opts.episodeDuration)||60;
+  const sug=suggestEpisodes(src,dur);
+  const targetCount=Number(opts.episodeCount)>0?Math.round(opts.episodeCount):sug.suggested;
+  let chunks=[];
+  if(opts.method==='chapters'){
+    const chs=detectChapters(src);
+    if(chs.length){
+      const want=Number(opts.episodeCount)>0?targetCount:chs.length;
+      const per=Math.max(1,Math.round(chs.length/Math.max(1,want)));
+      for(let i=0;i<chs.length;i+=per){
+        const grp=chs.slice(i,i+per);
+        chunks.push(src.slice(grp[0].start,grp[grp.length-1].end).trim());
+      }
+    } else chunks=chunkByTarget(src,Math.max(200,Math.ceil(countChars(src)/Math.max(1,targetCount||1))));
+  } else if(opts.method==='manual'&&Array.isArray(opts.splitOffsets)&&opts.splitOffsets.length){
+    chunks=splitAtOffsets(src,opts.splitOffsets);
+  } else { // duration: even split at paragraph/sentence boundaries
+    chunks=chunkByCount(src,targetCount>0?targetCount:Math.max(1,sug.suggested));
+  }
+  return {episodes:makeEpisodes(chunks.filter(c=>c.trim()),{episodeDuration:dur}),
+    chapters:detectChapters(src),suggestion:sug,totalChars:countChars(src)};
+}
+function splitAtOffsets(text,offsets){
+  const src=String(text||'');
+  const points=[...new Set(offsets.map(Number).filter(n=>n>0&&n<src.length))].sort((a,b)=>a-b)
+    .map(n=>{ // snap forward to next sentence/paragraph boundary, never mid-sentence
+      const rest=src.slice(n); const m=rest.search(/[。！？!?\n]/);
+      return m>=0?n+m+1:n; });
+  const out=[]; let prev=0;
+  points.forEach(pt=>{out.push(src.slice(prev,pt).trim());prev=pt;});
+  out.push(src.slice(prev).trim());
+  return out.filter(Boolean);
+}
+function reindexEpisodes(eps){ eps.forEach((ep,i)=>{ep.index=i+1;});
+  eps.forEach((ep,i)=>{ if(!ep.recap||/^上集回顧/.test(ep.recap))
+      ep.recap=i===0?'（首集，唔使回顧）':'上集回顧：'+(eps[i-1].synopsis||eps[i-1].title);
+    if(!ep.nextPreview||/^下集預告/.test(ep.nextPreview))
+      ep.nextPreview=i===eps.length-1?'（大結局，唔使預告）':'下集預告：'+(eps[i+1].hook||eps[i+1].title); });
+  return eps; }
+function moveEpisode(eps,i,dir){ const j=i+dir; if(j<0||j>=eps.length)return eps;
+  const c=JSON.parse(JSON.stringify(eps)); [c[i],c[j]]=[c[j],c[i]]; return reindexEpisodes(c); }
+function mergeEpisodes(eps,i){ if(i<0||i>=eps.length-1)return eps;
+  const c=JSON.parse(JSON.stringify(eps)); const a=c[i],b=c[i+1];
+  a.sourceText=(a.sourceText||'')+'\n\n'+(b.sourceText||'');
+  a.synopsis=(a.synopsis||'')+' '+(b.synopsis||''); a.cliffhanger=b.cliffhanger;
+  a.estDuration=(a.estDuration||0)+(b.estDuration||0);
+  a.estShots=estimate(a.estDuration).shots;
+  a.sourceRange={label:(a.sourceRange.label||'')+' + '+(b.sourceRange.label||''),
+    chapters:[...(a.sourceRange.chapters||[]),...(b.sourceRange.chapters||[])],
+    charCount:countChars(a.sourceText)};
+  a.scenes=[...(a.scenes||[]),...(b.scenes||[])];
+  c.splice(i+1,1); return reindexEpisodes(c); }
+function splitEpisode(eps,i){ const c=JSON.parse(JSON.stringify(eps)); const ep=c[i]; if(!ep)return eps;
+  const units=splitUnits(ep.sourceText||'');
+  if(units.length<2)return eps;
+  const half=Math.ceil(units.length/2);
+  const mk=(txt,suffix)=>{ const e=makeEpisodes([txt],{episodeDuration:Math.max(15,Math.round((ep.estDuration||60)/2))})[0];
+    e.title=ep.title+suffix; e.status='todo'; return e; };
+  const a=mk(units.slice(0,half).join('\n\n'),'（上）');
+  const b=mk(units.slice(half).join('\n\n'),'（下）');
+  c.splice(i,1,a,b); return reindexEpisodes(c); }
+function episodeScriptSkeleton(ep,opts){
+  opts=opts||{}; const dur=Number(ep.estDuration)||60;
+  const est=estimate(dur); const parts=splitShots(dur,est.shots);
+  const units=splitUnits(ep.sourceText||'');
+  const chars=opts.characters||[];
+  const scenes=parts.map((pt,i)=>{
+    const unit=units.length?units[Math.floor(i*units.length/parts.length)]:'';
+    const quotes=unit.match(/[「『"]([^」』"]{1,60})[」』"]/g)||[];
+    const dialogue=quotes.length?quotes[0].replace(/^[「『"]|[」』"]$/g,'')
+      :firstSentence(unit,60);
+    const beat=beatFor(i,parts.length);
+    const refs=chars.filter(c=>c.name&&unit.includes(c.name)).map(c=>'@'+c.name);
+    return {id:'s'+(i+1),index:i+1,seconds:pt.seconds,start:pt.start,beat:beat.zh,
+      shotSize:beat.size,camera:beat.cam,cameraEn:beat.move,speed:'normal',
+      action:(unit?unit.slice(0,140):'按本集大綱推進：'+(ep.synopsis||ep.title)),
+      dialogue:dialogue||'',subtitle:dialogue||'',sfx:'',assetRefs:refs,
+      lipSync:!!quotes.length,versions:[]};
+  });
+  return scenes;
+}
+function affectedEpisodes(series,name){
+  if(!series||!name)return [];
+  return (series.episodes||[]).filter(ep=>
+    (ep.sourceText||'').includes(name)||(ep.synopsis||'').includes(name)||
+    (ep.scenes||[]).some(s=>(s.action||'').includes(name)||(s.dialogue||'').includes(name)||
+      (s.assetRefs||[]).includes('@'+name))).map(ep=>ep.index);
+}
+function continuityCheck(series,characters){
+  const issues=[]; if(!series)return issues;
+  const eps=series.episodes||[]; const bible=series.bible||{};
+  (bible.foreshadows||[]).forEach(f=>{
+    if(f.plantedEp&&f.payoffEp&&Number(f.payoffEp)<Number(f.plantedEp))
+      issues.push({level:'warn',msg:'伏筆「'+f.text+'」回收集數早過埋下集數，請檢查。'});
+    if(f.plantedEp&&!f.payoffEp&&f.status!=='paid')
+      issues.push({level:'info',msg:'伏筆「'+f.text+'」喺第 '+f.plantedEp+' 集埋下，尚未安排回收。'});
+    if(f.payoffEp&&Number(f.payoffEp)>eps.length)
+      issues.push({level:'warn',msg:'伏筆「'+f.text+'」回收集數超出總集數（'+eps.length+'）。'});
+  });
+  const known=new Set((characters||[]).map(c=>c.name));
+  eps.forEach(ep=>{ (ep.scenes||[]).forEach(s=>{ (s.assetRefs||[]).forEach(r=>{
+      const n=String(r).replace(/^@/,'');
+      if(n&&!known.has(n)&&!(series.assetNames||[]).includes(n))
+        issues.push({level:'info',msg:'第 '+ep.index+' 集引用咗未登記資產 @'+n+'，去資產庫補返先一致。'});
+    }); });
+    if(ep.status==='done'&&!(ep.scenes||[]).length)
+      issues.push({level:'warn',msg:'第 '+ep.index+' 集標示完成但未有分鏡，請確認。'});
+  });
+  const tl=(bible.timeline||[]).map(x=>String(x).trim()).filter(Boolean);
+  if(new Set(tl).size!==tl.length)issues.push({level:'info',msg:'時間線有重複條目，請檢查係咪寫重咗。'});
+  if(!issues.length)issues.push({level:'ok',msg:'連續性檢查通過：伏筆、資產引用同集數狀態未見衝突。'});
+  return issues;
+}
+function seriesStats(series){
+  const eps=(series&&series.episodes)||[];
+  const done=eps.filter(e=>e.status==='done').length;
+  return {total:eps.length,done,
+    progress:eps.length?Math.round(done/eps.length*100):0,
+    totalDuration:eps.reduce((a,e)=>a+Number(e.estDuration||0),0),
+    totalShots:eps.reduce((a,e)=>a+Number(e.estShots||0),0),
+    byStatus:Object.fromEntries(EP_STATUS.map(s=>[s,eps.filter(e=>e.status===s).length]))};
+}
+function buildSeriesCsv(series){
+  const esc=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const rows=[['集數','集名','梗概','開場鈎子','結尾懸念','上集回顧','下集預告','估計鏡數','估計時長秒','製作狀態','原文章節範圍','原文字數']];
+  ((series&&series.episodes)||[]).forEach(ep=>rows.push([ep.index,ep.title,ep.synopsis,ep.hook,
+    ep.cliffhanger,ep.recap,ep.nextPreview,ep.estShots,ep.estDuration,
+    EP_STATUS_ZH[ep.status]||ep.status,ep.sourceRange&&ep.sourceRange.label,
+    ep.sourceRange&&ep.sourceRange.charCount]));
+  return '\ufeff'+rows.map(r=>r.map(esc).join(',')).join('\r\n');
+}
+function buildSeriesScriptPack(project){
+  const s=project.series||{}; const lines=['《'+(project.title||'未命名系列')+'》全系列劇本包',''];
+  if(s.bible){ lines.push('【系列聖經】','梗概：'+(s.bible.logline||''),'世界觀：'+(s.bible.world||''),
+    '時間線：'+((s.bible.timeline||[]).join('；')),''); }
+  (s.episodes||[]).forEach(ep=>{ lines.push('===== 第 '+ep.index+' 集：'+ep.title+' =====',
+    '梗概：'+(ep.synopsis||''),'開場鈎子：'+(ep.hook||''),'結尾懸念：'+(ep.cliffhanger||''),
+    ep.recap||'',ep.nextPreview||'','原文章節：'+((ep.sourceRange||{}).label||''),'');
+    if((ep.scenes||[]).length) ep.scenes.forEach(sc=>lines.push(
+      '場 '+sc.index+'（'+sc.seconds+'s，'+sc.shotSize+'，'+sc.camera+'）',sc.action,
+      sc.dialogue?'對白／旁白：'+sc.dialogue:'',''));
+    else lines.push('（未拆劇本骨架）','');
+  });
+  return lines.join('\n');
+}
+function buildSeriesPromptPack(project,assets){
+  const s=project.series||{}; const lines=['《'+(project.title||'未命名系列')+'》逐集提示詞包',
+    '角色／場景／道具跨集鎖定，資產引用見每鏡。',''];
+  (s.episodes||[]).forEach(ep=>{ lines.push('===== 第 '+ep.index+' 集：'+ep.title+' =====');
+    const scenes=(ep.scenes&&ep.scenes.length)?ep.scenes:episodeScriptSkeleton(ep,{characters:project.characters});
+    scenes.forEach(sc=>{ const pr=shotPrompt(project,sc,assets||[]);
+      lines.push('鏡 '+sc.index+'（'+sc.seconds+'s）','生圖：'+pr.image,'影片：'+pr.video,
+        '負面：'+pr.negative,'中文：'+pr.zh,''); });
+  });
+  return lines.join('\n');
+}
+function exportSeriesJson(project){ return JSON.stringify(stripSecrets(project),null,2); }
+
+
+/* ---------- Script rewrite centre (v1.2.0) ---------- */
+const REWRITE_MODES=[
+ {id:'polish-yue',zh:'對白潤飾・廣東話口語',en:'Polish dialogue · Cantonese spoken',ai:false},
+ {id:'polish-written',zh:'對白潤飾・書面繁體',en:'Polish dialogue · Written Chinese',ai:false},
+ {id:'polish-cmn',zh:'對白潤飾・普通話',en:'Polish dialogue · Mandarin',ai:false},
+ {id:'polish-en',zh:'對白潤飾／翻譯・英文',en:'Polish / translate · English',ai:true},
+ {id:'shorten',zh:'縮短至目標時長',en:'Shorten to target duration',ai:false},
+ {id:'expand',zh:'擴寫加戲',en:'Expand with extra beats',ai:false},
+ {id:'tone-funny',zh:'轉基調・搞笑',en:'Tone · Funny',ai:false},
+ {id:'tone-touching',zh:'轉基調・感人',en:'Tone · Touching',ai:false},
+ {id:'tone-suspense',zh:'轉基調・懸疑',en:'Tone · Suspense',ai:false},
+ {id:'tone-passion',zh:'轉基調・熱血',en:'Tone · Passionate',ai:false},
+ {id:'tone-warm',zh:'轉基調・溫馨',en:'Tone · Warm',ai:false},
+ {id:'audience-kids',zh:'轉受眾・兒童簡化',en:'Audience · Kids simplified',ai:false},
+ {id:'audience-teen',zh:'轉受眾・青少年',en:'Audience · Teens',ai:false},
+ {id:'audience-senior',zh:'轉受眾・長者大白話',en:'Audience · Seniors plain words',ai:false},
+ {id:'audience-sen',zh:'轉受眾・SEN 低刺激',en:'Audience · SEN low-stimulation',ai:false},
+ {id:'hook',zh:'加強開場鈎子',en:'Stronger opening hook',ai:false},
+ {id:'cliffhanger',zh:'加強結尾懸念',en:'Stronger cliffhanger',ai:false},
+ {id:'subtext',zh:'加潛台詞',en:'Add subtext',ai:false},
+ {id:'visual',zh:'刪冗長旁白・畫面講故事',en:'Less narration, show visually',ai:false},
+ {id:'translate',zh:'翻譯改寫',en:'Translate & rewrite',ai:true},
+ {id:'continue',zh:'續寫下一場／下一集大綱',en:'Continue next scene / episode outline',ai:false}
+];
+const YUE_MAP=[['我們','我哋'],['你們','你哋'],['他們','佢哋'],['她','佢'],['他','佢'],['什麼','咩'],['沒有','冇'],['現在','而家'],['時候','嗰陣'],['知道','知'],['喜歡','鍾意'],['謝謝','多謝'],['這裡','呢度'],['那裡','嗰度'],['這個','呢個'],['那個','嗰個'],['真的','真係'],['非常','好'],['很','好'],['不','唔'],['是','係'],['的','嘅'],['了','咗'],['嗎','呀'],['吧','啦'],['呢','呢'],['看','睇'],['說','講'],['走吧','行啦'],['快點','快啲'],['一點','啲'],['東西','嘢'],['朋友們','朋友']];
+const WRITTEN_MAP=[['我哋','我們'],['你哋','你們'],['佢哋','他們'],['佢','他'],['咩','什麼'],['冇','沒有'],['而家','現在'],['鍾意','喜歡'],['多謝','謝謝'],['呢度','這裡'],['嗰度','那裡'],['呢個','這個'],['嗰個','那個'],['真係','真的'],['唔','不'],['係','是'],['嘅','的'],['咗','了'],['睇','看'],['講','說'],['快啲','快點'],['啲','一點'],['嘢','東西']];
+const CMN_MAP=[['唔好','不要'],['唔該','麻烦'],['我哋','我们'],['你哋','你们'],['佢哋','他们'],['佢','他'],['咩','什么'],['冇','没有'],['而家','现在'],['鍾意','喜欢'],['多謝','谢谢'],['呢度','这里'],['嗰度','那里'],['真係','真的'],['唔','不'],['係','是'],['嘅','的'],['咗','了'],['睇','看'],['講','说'],['快啲','快点'],['嘢','东西'],['好開心','很开心'],['好緊張','很紧张']];
+function applyWordMap(text,map){ let out=String(text||'');
+  map.forEach(([a,b])=>{ out=out.split(a).join(b); }); return out; }
+function estimateScriptDuration(scenes){
+  const spoken=(scenes||[]).reduce((a,s)=>a+countChars(s.dialogue||''),0);
+  const planned=totalSeconds(scenes||[]);
+  // Cantonese narration/dialogue ~4 chars/sec spoken; pauses included in planned.
+  const spokenSec=Math.round(spoken/4*10)/10;
+  const est=Math.max(spokenSec,Math.round(planned*10)/10);
+  return {planned,spokenChars:spoken,spokenSec,estDuration:est,
+    estShots:estimate(Math.max(5,est)).shots,
+    note:'對白字數按每秒約 4 字估算朗讀時間；同分鏡秒數取較大者。'};
+}
+function trimToRatio(text,ratio){
+  const t=String(text||''); if(ratio>=1||!t)return t;
+  const sentences=splitSentences(t);
+  if(sentences.length>1){ const keep=Math.max(1,Math.round(sentences.length*ratio));
+    return sentences.slice(0,keep).join(''); }
+  const cut=Math.max(4,Math.floor(t.length*ratio));
+  const slice=t.slice(0,cut); const punct=Math.max(slice.lastIndexOf('，'),slice.lastIndexOf('、'));
+  return (punct>cut*0.5?slice.slice(0,punct):slice)+'。';
+}
+function rewriteSegmentLocal(scene,mode,opts){
+  opts=opts||{}; const i=opts.index||0,total=opts.total||1,variant=opts.variant||0;
+  const after=JSON.parse(JSON.stringify(scene)); let note='';
+  const dia=()=>after.dialogue||'';
+  const setDia=v=>{after.dialogue=v;after.subtitle=v;};
+  switch(mode){
+   case 'polish-yue': setDia(applyWordMap(dia(),YUE_MAP)); note='書面詞換廣東話口語詞表'; break;
+   case 'polish-written': setDia(applyWordMap(dia(),WRITTEN_MAP)); note='口語換書面繁體'; break;
+   case 'polish-cmn': setDia(applyWordMap(dia(),CMN_MAP)); note='廣東話詞換普通話用詞（簡體字幕請另行轉換）'; break;
+   case 'polish-en': case 'translate':
+     note='翻譯改寫需要 AI（自己 Key／本地 Agent）；本機唔會扮識翻譯，原文保留。'; break;
+   case 'shorten': { const ratio=opts.ratio||0.75;
+     setDia(trimToRatio(dia().replace(/(其實|然後|跟住|即係|嗰個|呢個)/g,''),ratio));
+     after.action=trimToRatio(after.action||'',Math.min(1,ratio+0.15));
+     after.seconds=Math.max(1,Math.round((after.seconds||4)*ratio*10)/10);
+     note='按目標時長比例縮句刪冗詞，秒數同步縮短'; break; }
+   case 'expand': { const adds=['停一停，望住對方，諗咗一陣先開口。','周圍嘅聲音慢慢靜落嚟，氣氛變得唔同。','佢深呼吸，鼓起勇氣行前一步。'];
+     after.action=(after.action||'')+' '+adds[(i+variant)%adds.length];
+     if(dia())setDia(dia()+(variant?'……我諗清楚喇。':'，我哋一齊試下啦。'));
+     after.seconds=Math.round(((after.seconds||4)*1.3)*10)/10;
+     note='加反應拍子同對白延續，秒數加約三成'; break; }
+   case 'tone-funny': after.action=(after.action||'')+'（節奏輕快，加入一個小小嘅滑稽反應，唔好過火）';
+     if(dia()&&!/！$/.test(dia()))setDia(dia().replace(/。$/,'！')); note='輕快節奏＋反應位'; break;
+   case 'tone-touching': after.action=(after.action||'')+'（鏡頭停留耐啲，音樂輕入，俾情緒沉澱）';
+     note='留白同音樂提示加強感人位'; break;
+   case 'tone-suspense': after.action=(after.action||'')+'（光線轉暗，遠處傳嚟不明聲響，角色停低腳步）';
+     if(i===total-1)setDia((dia()||'')+'……等陣，嗰度有啲嘢。'); note='聲光提示製造懸疑'; break;
+   case 'tone-passion': after.action=(after.action||'')+'（音樂推高，角色眼神堅定，動作加快）';
+     if(dia())setDia(dia().replace(/。$/,'！')); note='節奏同語氣推熱血'; break;
+   case 'tone-warm': after.action=(after.action||'')+'（暖色光線，角色相視而笑，節奏放慢）';
+     note='暖光同慢節奏'; break;
+   case 'audience-kids': setDia(splitSentences(dia()).map(s=>s.length>18?s.slice(0,18)+'。':s).join(''));
+     after.action=applyWordMap(after.action||'',[['複雜','簡單'],['困難','唔容易'],['恐懼','驚']]);
+     note='短句、簡單詞，啱小朋友跟'; break;
+   case 'audience-teen': setDia(applyWordMap(dia(),[['非常','超'],['真的','真係'],['朋友','friend']]));
+     note='用字貼近青少年口語，唔扮潮語過火'; break;
+   case 'audience-senior': setDia(splitSentences(dia()).join(' '));
+     after.action=(after.action||'')+'（字幕放大、語速放慢、畫面停留耐啲）';
+     note='大白話短句＋大字幕慢語速提示'; break;
+   case 'audience-sen': setDia(dia().replace(/(大叫|尖叫|爆炸|恐怖|嚇人)/g,'輕聲'));
+     after.action=(after.action||'').replace(/(突然|巨響|閃爍|刺眼)/g,'慢慢')+'（低刺激：光線柔和、聲音平穩、步驟清楚）';
+     note='移除高刺激詞彙，節奏平穩可預測'; break;
+   case 'hook': if(i===0){ after.action='開場即入戲：'+(after.action||'')+'（第一秒就見到主角同難題，唔好慢慢鋪墊）';
+       if(dia())setDia('等陣——'+dia()); note='開場第一秒入戲'; }
+     else note='開場鈎子只改第一場，呢場保留'; break;
+   case 'cliffhanger': if(i===total-1){ after.action=(after.action||'')+'（結尾定格喺未解之謎，音樂突然停）';
+       setDia((dia()||'')+'但係，真正嘅答案，原來喺……'); note='結尾留懸念，唔好講晒'; }
+     else note='結尾懸念只改最後一場，呢場保留'; break;
+   case 'subtext': { const subs=['口講冇事，其實好在意','想留低，但唔敢開口','表面鎮定，心入面好緊張'];
+       after.action=(after.action||'')+'（潛台詞：'+subs[(i+variant)%subs.length]+'，用眼神同停頓表達，唔好直講）';
+       note='加潛台詞表演提示，對白唔直白講晒'; break; }
+   case 'visual': { const narration=countChars(dia())>24;
+       if(narration){ after.action=(after.action||'')+' 畫面交代：'+trimToRatio(dia(),0.5);
+         setDia(firstSentence(dia(),24)); note='長旁白改畫面交代，對白留最重要一句'; }
+       else note='呢場對白唔長，保留'; break; }
+   case 'continue': note='續寫會新增一場，見最後一段建議'; break;
+   default: note='未知模式，保留原文';
+  }
+  return {after,note};
+}
+function checkRewriteLocks(beforeScenes,proposals,locks,characters,foreshadows){
+  locks=locks||{}; const warnings=[];
+  proposals.forEach((pr,i)=>{ const before=beforeScenes[i]; if(!before)return;
+    if((before.locked||locks.verbatim&&before.lockedText)&&
+       (pr.after.dialogue!==before.dialogue||pr.after.action!==before.action))
+      warnings.push('第 '+(i+1)+' 段係鎖定段落，改寫唔可以郁，已自動還原。');
+  });
+  if(locks.characters){ (characters||[]).forEach(c=>{ if(!c.name)return;
+    const was=beforeScenes.some(s=>(s.action+s.dialogue).includes(c.name));
+    const now=proposals.some(pr=>(pr.after.action+pr.after.dialogue).includes(c.name));
+    if(was&&!now)warnings.push('角色「'+c.name+'」喺改寫版消失咗，違反角色鎖定，請檢查。'); }); }
+  if(locks.foreshadow){ (foreshadows||[]).forEach(f=>{ const key=String(f.text||'').slice(0,6);
+    if(key&&beforeScenes.some(s=>(s.action+s.dialogue).includes(key))&&
+       !proposals.some(pr=>(pr.after.action+pr.after.dialogue).includes(key)))
+      warnings.push('伏筆「'+f.text+'」關鍵字喺改寫版唔見咗，違反伏筆鎖定，請檢查。'); }); }
+  if(locks.plot)warnings.push('已鎖定劇情走向：請逐段對照，確認改寫冇改事件次序同結局。');
+  return warnings;
+}
+function rewriteSegmentsLocal(scenes,mode,opts){
+  opts=opts||{}; const locks=opts.locks||{};
+  const estBefore=estimateScriptDuration(scenes);
+  let ratio=1;
+  if(mode==='shorten'&&opts.targetDuration>0)
+    ratio=Math.max(0.3,Math.min(1,opts.targetDuration/Math.max(1,estBefore.estDuration)));
+  const proposals=(scenes||[]).map((scene,i)=>{
+    if(scene.locked){ return {id:scene.id,index:i+1,before:JSON.parse(JSON.stringify(scene)),
+      after:JSON.parse(JSON.stringify(scene)),changed:false,note:'🔒 鎖定段落，唔改'}; }
+    const r=rewriteSegmentLocal(scene,mode,{index:i,total:scenes.length,ratio,variant:opts.variant||0});
+    return {id:scene.id,index:i+1,before:JSON.parse(JSON.stringify(scene)),after:r.after,
+      changed:JSON.stringify(r.after)!==JSON.stringify(scene),note:r.note};
+  });
+  if(mode==='continue'){ const last=scenes[scenes.length-1]||{seconds:5};
+    const hero=(opts.characters&&opts.characters[0]&&opts.characters[0].name)||'主角';
+    const next={id:'s'+(scenes.length+1),index:scenes.length+1,seconds:last.seconds||5,start:0,
+      beat:'續寫',shotSize:'中景',camera:'推近',cameraEn:'slow push in',speed:'normal',
+      action:hero+'面對新變化，之前嘅伏筆開始浮現，故事推向下一場／下一集。',
+      dialogue:'原來，真正嘅考驗而家先開始。',subtitle:'原來，真正嘅考驗而家先開始。',
+      sfx:'',assetRefs:[],lipSync:true,versions:[]};
+    proposals.push({id:next.id,index:next.index,before:null,after:next,changed:true,
+      note:'續寫新增一場（可拒絕，唔會自動加入）',isNew:true});
+  }
+  // enforce locked verbatim restore
+  proposals.forEach((pr,i)=>{ const b=scenes[i];
+    if(b&&(b.locked||(locks.verbatim&&b.lockedText)))pr.after=JSON.parse(JSON.stringify(b)); });
+  const warnings=checkRewriteLocks(scenes,proposals,locks,opts.characters,opts.foreshadows);
+  const estAfter=estimateScriptDuration(proposals.map(pr=>pr.after));
+  return {proposals,warnings,estBefore,estAfter,ratio};
+}
+function diffSegment(before,after){
+  if(!before)return {isNew:true,changed:true};
+  const fields=['action','dialogue','subtitle','seconds'];
+  const changedFields=fields.filter(f=>String(before[f]||'')!==String(after[f]||''));
+  return {changed:changedFields.length>0,changedFields};
+}
+function applyRewriteDecisions(scenes,proposals,decisions){
+  decisions=decisions||{}; const out=[];
+  proposals.forEach(pr=>{ const decision=decisions[pr.id]||(pr.changed?'pending':'reject');
+    if(pr.isNew){ if(decision==='accept')out.push(JSON.parse(JSON.stringify(pr.after))); return; }
+    out.push(JSON.parse(JSON.stringify(decision==='accept'?pr.after:pr.before))); });
+  let t=0; out.forEach((s,i)=>{s.index=i+1;s.start=Math.round(t*10)/10;t+=Number(s.seconds||0);});
+  return out;
+}
+function pushScriptVersion(history,scenes,label){
+  const h=Array.isArray(history)?JSON.parse(JSON.stringify(history)):[];
+  h.unshift({id:'v'+Date.now()+'-'+h.length,at:new Date().toISOString(),
+    label:label||'改寫前自動備份',scenes:JSON.parse(JSON.stringify(scenes||[]))});
+  return h.slice(0,20);
+}
+function restoreScriptVersion(history,versionId){
+  const v=(history||[]).find(x=>x.id===versionId);
+  return v?JSON.parse(JSON.stringify(v.scenes)):null;
+}
+function buildRewritePrompt(scenes,mode,opts){
+  opts=opts||{}; const locks=opts.locks||{};
+  const modeZh=(REWRITE_MODES.find(m=>m.id===mode)||{}).zh||mode;
+  return '改寫模式：'+modeZh+
+   (opts.targetDuration?'\n目標時長：約 '+opts.targetDuration+' 秒':'')+
+   '\n鎖定要求（唔准違反）：'+[
+     locks.plot?'保留劇情走向同結局':null,
+     locks.characters?'保留角色名同性格：'+((opts.characters||[]).map(c=>c.name).join('、')):null,
+     locks.foreshadow?'保留伏筆：'+((opts.foreshadows||[]).map(f=>f.text).join('；')):null,
+     locks.verbatim?'標記 locked 嘅段落（經文／原句）一字不改':null
+   ].filter(Boolean).join('；')+
+   '\n只改寫用戶自己或有權使用嘅劇本；唔好幫手規避版權偵測或洗稿冒充原創。'+
+   '\n逐段輸出 JSON：{segments:[{index,action,dialogue,subtitle}]}，段數同原文一樣，locked 段原樣輸出，只輸出 JSON。'+
+   '\n原文段落：\n'+scenes.map((s,i)=>(i+1)+'. '+(s.locked?'[LOCKED] ':'')+
+     '動作：'+s.action+'｜對白：'+(s.dialogue||'')).join('\n');
+}
+function parseRewriteResponse(text,scenes){
+  const m=String(text||'').match(/\{[\s\S]*\}/); if(!m)throw new Error('AI 回覆唔係 JSON');
+  const j=JSON.parse(m[0]); const segs=j.segments||j.scenes||[];
+  if(!segs.length)throw new Error('AI 冇回傳改寫段落');
+  return scenes.map((scene,i)=>{ const ns=segs.find(x=>x.index===i+1)||segs[i]||{};
+    const after=JSON.parse(JSON.stringify(scene));
+    if(!scene.locked){ if(ns.action)after.action=ns.action;
+      if(ns.dialogue!=null){after.dialogue=ns.dialogue;after.subtitle=ns.subtitle||ns.dialogue;} }
+    return {id:scene.id,index:i+1,before:JSON.parse(JSON.stringify(scene)),after,
+      changed:JSON.stringify(after)!==JSON.stringify(scene),
+      note:scene.locked?'🔒 鎖定段落，AI 改動已還原':'AI 改寫建議，逐段確認先套用'};
+  });
+}
+
+
+/* ---------- Multi-language versions (v1.2.0) ---------- */
+const LANG_VERSIONS=[
+ {code:'yue-HK',zh:'廣東話（香港）',en:'Cantonese (Hong Kong)',ttsLang:'yue-HK',charsPerSec:4,subtitleMax:18,local:true},
+ {code:'zh-CN',zh:'普通話（簡體）',en:'Mandarin (Simplified)',ttsLang:'zh-CN',charsPerSec:4.5,subtitleMax:20,local:true},
+ {code:'zh-TW',zh:'台灣繁體',en:'Taiwan Traditional',ttsLang:'zh-TW',charsPerSec:4.2,subtitleMax:18,local:true},
+ {code:'en',zh:'英文',en:'English',ttsLang:'en-US',charsPerSec:13,subtitleMax:42,local:false}
+];
+const SIMP_MAP=[['這','这'],['個','个'],['們','们'],['麼','么'],['來','来'],['時','时'],['會','会'],['說','说'],['講','讲'],['聽','听'],['見','见'],['開','开'],['關','关'],['門','门'],['燈','灯'],['愛','爱'],['歡','欢'],['謝','谢'],['請','请'],['讓','让'],['給','给'],['還','还'],['過','过'],['遠','远'],['邊','边'],['裡','里'],['後','后'],['點','点'],['鐘','钟'],['長','长'],['樂','乐'],['書','书'],['話','话'],['語','语'],['國','国'],['灣','湾'],['們','们'],['為','为'],['與','与'],['對','对'],['應','应'],['當','当'],['發','发'],['現','现'],['實','实'],['際','际'],['經','经'],['濟','济'],['產','产'],['業','业'],['務','务'],['員','员'],['師','师'],['學','学'],['習','习'],['問','问'],['題','题'],['答','答'],['寫','写'],['讀','读'],['認','认'],['識','识'],['變','变'],['轉','转'],['運','运'],['動','动'],['畫','画'],['劇','剧'],['場','场'],['鏡','镜'],['頭','头'],['臉','脸'],['聲','声'],['線','线'],['氣','气'],['風','风'],['雲','云'],['雨','雨'],['電','电'],['車','车'],['馬','马'],['魚','鱼'],['鳥','鸟'],['龍','龙'],['鳳','凤'],['龜','龟'],['貓','猫'],['遲','迟'],['緊','紧'],['張','张'],['願','愿'],['燈','灯'],['閃','闪'],['靜','静'],['溫','温'],['暖','暖'],['灣','湾'],['鄰','邻'],['裡','里'],['這','这'],['狗','狗']];
+const TW_MAP=[['我哋','我們'],['你哋','你們'],['佢哋','他們'],['佢','他'],['咩','什麼'],['冇','沒有'],['而家','現在'],['鍾意','喜歡'],['多謝','謝謝'],['呢度','這裡'],['嗰度','那裡'],['呢個','這個'],['嗰個','那個'],['真係','真的'],['唔好','不要'],['唔','不'],['係','是'],['嘅','的'],['咗','了'],['睇','看'],['講','說'],['快啲','快一點'],['啲','一點'],['嘢','東西'],['返嚟','回來'],['嚟','來'],['俾','給'],['攞','拿'],['食','吃'],['飲','喝'],['的士','計程車'],['巴士','公車'],['地鐵','捷運'],['雪糕','冰淇淋'],['薯仔','馬鈴薯'],['士多啤梨','草莓'],['菠蘿','鳳梨'],['軟件','軟體'],['網絡','網路'],['質素','品質'],['影片','影片'],['街坊','鄰居'],['屋企','家裡'],['細路','小朋友'],['老豆','爸爸'],['老母','媽媽'],['搞掂','搞定'],['唔該','麻煩'],['幾多','多少'],['邊度','哪裡'],['點解','為什麼'],['點樣','怎麼樣']];
+function langPreset(code){ return LANG_VERSIONS.find(l=>l.code===code)||
+  {code,zh:code,en:code,ttsLang:code,charsPerSec:4,subtitleMax:20,local:false,custom:true}; }
+function localizeText(text,code){
+  const t=String(text||''); if(!t)return {text:'',untranslated:false};
+  if(code==='yue-HK')return {text:applyWordMap(t,YUE_MAP),untranslated:false};
+  if(code==='zh-CN')return {text:applyWordMap(applyWordMap(t,CMN_MAP),SIMP_MAP),untranslated:false};
+  if(code==='zh-TW')return {text:applyWordMap(t,TW_MAP),untranslated:false};
+  // English / custom languages: honest — needs AI or manual translation
+  return {text:'',untranslated:true};
+}
+function spokenSeconds(text,code){ const preset=langPreset(code);
+  const clean=String(text||'').trim(); if(!clean)return 0;
+  if(code==='en')return Math.round(clean.split(/\s+/).length/2.5*10)/10;
+  return Math.round(countChars(clean)/preset.charsPerSec*10)/10; }
+function deriveLanguageLines(scenes,code){
+  return (scenes||[]).map((s,i)=>{ const src=s.dialogue||'';
+    const loc=localizeText(src,code); const sub=localizeText(s.subtitle||src,code);
+    return {sceneId:s.id,index:i+1,sourceDialogue:src,sourceSubtitle:s.subtitle||src,
+      dialogue:loc.text,subtitle:sub.text,seconds:Number(s.seconds||0),
+      untranslated:!!(src.trim()&&loc.untranslated)}; });
+}
+function checkLanguageLines(lines,code){
+  const preset=langPreset(code); const issues=[];
+  (lines||[]).forEach(line=>{
+    if(line.untranslated||(line.sourceDialogue&&line.sourceDialogue.trim()&&!line.dialogue.trim()))
+      issues.push({index:line.index,type:'untranslated',msg:'第 '+line.index+' 句未翻譯'});
+    const subLen=code==='en'?(line.subtitle||'').length:countChars(line.subtitle||'');
+    if(subLen>preset.subtitleMax)
+      issues.push({index:line.index,type:'subtitle-long',
+        msg:'第 '+line.index+' 句字幕過長（'+subLen+'／建議 ≤'+preset.subtitleMax+'），觀眾睇唔切'});
+    const spoken=spokenSeconds(line.dialogue,code);
+    if(line.seconds&&spoken>line.seconds*1.15)
+      issues.push({index:line.index,type:'spoken-long',
+        msg:'第 '+line.index+' 句朗讀約 '+spoken+' 秒，長過鏡頭 '+line.seconds+' 秒，會唔同步'});
+  });
+  return {issues,untranslated:issues.filter(x=>x.type==='untranslated').length,
+    warnings:issues.filter(x=>x.type!=='untranslated').length,
+    ready:issues.length===0};
+}
+function languageCues(lines,code){
+  // Per-version timeline from narration length — never reuse another version's timing.
+  let t=0; const cues=[];
+  (lines||[]).forEach(line=>{ const text=(line.subtitle||line.dialogue||'').trim();
+    const spoken=spokenSeconds(line.dialogue||text,code);
+    const dur=Math.max(1.2,Math.min(Math.max(spoken,line.seconds||0),
+      Math.max(line.seconds||0,spoken)));
+    if(text)cues.push({index:cues.length+1,start:Math.round(t*10)/10,
+      end:Math.round((t+dur)*10)/10,text,dialogue:line.dialogue||''});
+    t+=dur; });
+  return cues;
+}
+function buildSrtFromLines(lines,code){
+  return languageCues(lines,code).map(c=>c.index+'\n'+fmtSrtTime(c.start)+' --> '+
+    fmtSrtTime(c.end)+'\n'+c.text+'\n').join('\n'); }
+function buildVttFromLines(lines,code){
+  const fmt=sec=>fmtSrtTime(sec).replace(',','.');
+  return 'WEBVTT\n\n'+languageCues(lines,code).map(c=>fmt(c.start)+' --> '+fmt(c.end)+
+    '\n'+c.text+'\n').join('\n'); }
+function buildBilingualSrt(mainLines,subLines,mainCode,subCode){
+  const main=languageCues(mainLines,mainCode);
+  const subByIndex={}; (subLines||[]).forEach(l=>{subByIndex[l.index]=(l.subtitle||l.dialogue||'').trim();});
+  return main.map(c=>{ const sub=subByIndex[c.index]||'';
+    return c.index+'\n'+fmtSrtTime(c.start)+' --> '+fmtSrtTime(c.end)+'\n'+c.text+
+      (sub&&sub!==c.text?'\n'+sub:'')+'\n'; }).join('\n'); }
+function exportFileName(epIndex,code,kind,ext){
+  const ep=epIndex?('EP'+String(epIndex).padStart(2,'0')):'FILM';
+  const suffix=kind&&kind!=='video'?('-'+kind):'';
+  return ep+'_'+code+suffix+'.'+String(ext||'mp4').replace(/^\./,''); }
+function languageQcComplete(qc){ return !!(qc&&qc.listened&&qc.sync&&qc.locale); }
+function voicesForLang(voices,code){
+  const preset=langPreset(code);
+  const want=code==='yue-HK'?[/yue/i,/zh[-_]HK/i,/cantonese/i,/粵/]
+    :code==='zh-CN'?[/zh[-_]CN/i,/cmn/i,/mandarin/i,/普通話/]
+    :code==='zh-TW'?[/zh[-_]TW/i,/taiwan/i,/台灣/]
+    :code==='en'?[/^en/i]:[new RegExp('^'+code.split('-')[0],'i')];
+  return (voices||[]).filter(v=>want.some(re=>re.test((v.lang||'')+' '+(v.name||''))));
+}
+function buildLocalizePrompt(scenes,code,opts){
+  opts=opts||{}; const preset=langPreset(code);
+  return '將以下動畫對白本地化改寫成「'+preset.zh+'」（'+code+'），唔係直譯：用當地自然用字同口音，'+
+   '句子長度配合字幕（每句約 ≤'+preset.subtitleMax+' 字）同朗讀時長；保留角色名、劇情同伏筆。'+
+   '\n逐句輸出 JSON：{lines:[{index,dialogue,subtitle}]}，句數同原文一樣，只輸出 JSON。'+
+   '\n原文（主語言）：\n'+scenes.map((s,i)=>(i+1)+'. '+(s.dialogue||'')).join('\n'); }
+function parseLocalizeResponse(text,lines){
+  const m=String(text||'').match(/\{[\s\S]*\}/); if(!m)throw new Error('AI 回覆唔係 JSON');
+  const j=JSON.parse(m[0]); const arr=j.lines||j.segments||[];
+  if(!arr.length)throw new Error('AI 冇回傳翻譯句');
+  return lines.map((line,i)=>{ const ns=arr.find(x=>x.index===i+1)||arr[i]||{};
+    const out=JSON.parse(JSON.stringify(line));
+    if(ns.dialogue!=null){out.dialogue=ns.dialogue;out.subtitle=ns.subtitle||ns.dialogue;
+      out.untranslated=!String(ns.dialogue).trim()&&!!line.sourceDialogue.trim();}
+    return out; }); }
+function languagePackManifest(project){
+  const langs=(project.languages&&project.languages.versions)||{};
+  const eps=project.kind==='series'&&project.series?project.series.episodes:[null];
+  const files=[];
+  eps.forEach(ep=>{ Object.keys(langs).forEach(code=>{
+    const idx=ep?ep.index:null;
+    files.push(exportFileName(idx,code,'video','mp4'));
+    files.push(exportFileName(idx,code,'subtitles','srt'));
+    files.push(exportFileName(idx,code,'subtitles','vtt'));
+    files.push(exportFileName(idx,code,'cover','png'));
+    files.push(exportFileName(idx,code,'publish','txt'));
+    files.push(exportFileName(idx,code,'script','txt'));
+  }); });
+  return files;
+}
+
+
+/* ---------- Quick wins v1.2.0: reference pack / cost estimator / publish pack ---------- */
+const REF_MODEL_GUIDE=[
+{id:'vidu',name:'Vidu（多參考一致）',refs:'角色＋場景＋道具多參考圖（以平台上限為準）',
+params:'每鏡上載角色正面圖＋場景圖；提示詞寫清邊張參考做咩；時長逐鏡 4–8 秒；比例跟項目格式'},
+{id:'kling',name:'Kling（首尾幀／元素參考）',refs:'首幀＋尾幀，或元素參考圖',
+params:'首幀用本鏡關鍵幀、尾幀用下一鏡；運鏡幅度唔好太盡；對口型鏡附對白音檔'},
+{id:'jimeng',name:'即夢 Seedance（智能畫布／多參考）',refs:'角色設定圖＋場景圖＋風格參考',
+params:'資產定一次全劇復用；先樣片後高清；局部唔滿意只重拍嗰鏡，唔好全片重做'},
+{id:'runway',name:'Runway／Luma／Pika',refs:'首幀圖生影片為主',
+params:'關鍵幀質素決定成片；提示詞只寫動作同運鏡，唔好重複形容外貌'},
+{id:'local',name:'本地 ComfyUI（AnimateDiff／Wan）',refs:'IPAdapter／ControlNet 參考圖（視工作流）',
+params:'完全本機唔上傳；固定 seed 同模型版本；硬件要求高，唔夠力先出樣片'}
+];
+function buildReferencePack(project,assets){
+assets=assets||[];
+const lines=['《'+(project.title||'未命名')+'》逐鏡參考包（俾 Vidu／Kling／即夢等多參考模式）','',
+'用法：先按清單準備參考圖，逐鏡上載對應資產圖，提示詞寫清邊張參考做咩。畫面共用，唔使逐鏡重新形容角色。','',
+''];
+if(!assets.length)lines.push('（未有資產，去資產庫加角色／場景／道具先）');
+assets.forEach(a=>{ const typeZh={character:'角色',scene:'場景',prop:'道具'}[a.type]||a.type;
+lines.push('','@'+a.name+'（'+typeZh+'）',
+' 外貌／外觀：'+(a.appearance||'（未填）'),
+' 服裝／細節：'+(a.outfit||'（未填）'),
+a.voice?' 聲線：'+a.voice:'',
+' 🔒 鎖定特徵：'+(a.locked||'（未填，建議補）'),
+' 參考圖要準備：'+(a.type==='character'
+?'正面全身、側面、背面（turnaround）、表情表（開心／驚訝／傷心／堅定）、常用服裝一套'
+:a.type==='scene'?'全景一張、唔同時間光線（日／夜）各一張、固定地標位置'
+:'正面、側面、俯視各一張，比例同顏色準確'),
+' 已有參考圖：'+(a.refImage?'有（本機儲存，匯出時自己附上）':'未有，建議生成／上載'));});
+lines.push('','');
+(project.scenes||[]).forEach(s=>{ lines.push('鏡 '+s.index+'（'+s.seconds+'s，'+s.shotSize+'，'+s.camera+'）'+
+' 參考：'+((s.assetRefs||[]).join(' ')||'（未標 @資產，建議補）')+
+(s.frame?'；關鍵幀已生成可做首幀':'；關鍵幀未生成'));});
+lines.push('','');
+REF_MODEL_GUIDE.forEach(m=>lines.push(m.name+'：參考圖 '+m.refs+'。'+m.params+'。'));
+lines.push('','注意：各平台參考圖上限、參數同商用條款以官網為準；唔好上載未授權人像做參考。');
+return lines.filter(x=>x!=='').join('\n');
+}
+const COST_MODELS=[
+{id:'local',name:'本地 Agent／ComfyUI',kind:'free',note:'完全本機，電費以外零費用'},
+{id:'free-cloud',name:'免費雲端額度（Groq／Cloudflare／OpenRouter 免費層）',kind:'free',note:'免費額度內 0，超出以官網為準'},
+{id:'jimeng',name:'即夢 Seedance',kind:'paid',note:'點數／會員制，以官網為準'},
+{id:'kling',name:'Kling',kind:'paid',note:'按秒／點數，以官網為準'},
+{id:'vidu',name:'Vidu',kind:'paid',note:'點數制，以官網為準'},
+{id:'pixverse',name:'PixVerse',kind:'paid',note:'點數制，以官網為準'},
+{id:'hailuo',name:'海螺 Hailuo',kind:'paid',note:'點數制，以官網為準'},
+{id:'runway',name:'Runway',kind:'paid',note:'點數制，以官網為準'},
+{id:'luma',name:'Luma',kind:'paid',note:'點數制，以官網為準'},
+{id:'pika',name:'Pika',kind:'paid',note:'點數制，以官網為準'},
+{id:'veo',name:'Veo',kind:'paid',note:'按秒收費，以官網為準'}
+];
+function estimateCostRange(scenes,opts){
+opts=opts||{}; const model=COST_MODELS.find(m=>m.id===opts.model)||COST_MODELS[0];
+const totalSec=totalSeconds(scenes||[]);
+const resMul={'720p':0.7,'1080p':1,'4K':2.2}[opts.resolution||'1080p']||1;
+if(model.kind==='free')return {model:model.name,kind:'free',totalSec,shots:(scenes||[]).length,
+low:0,high:0,currency:opts.currency||'HK$',
+note:'免費路線：費用 0（'+model.note+'）。先用免費樣片確認，先至考慮付費高清。'};
+const unitLow=Number(opts.unitLow)||0,unitHigh=Number(opts.unitHigh)||unitLow;
+const known=unitLow>0||unitHigh>0;
+return {model:model.name,kind:'paid',totalSec,shots:(scenes||[]).length,
+low:Math.round(totalSec*resMul*unitLow*100)/100,
+high:Math.round(totalSec*resMul*unitHigh*100)/100,
+currency:opts.currency||'HK$',known,
+note:known?'按你自填每秒單價區間 × 總秒數 × 解像度倍率（720p 0.7／1080p 1／4K 2.2，估算假設）計算；實際收費、點數換算同重拍次數以供應商官網為準，費用由你自己帳戶承擔。'
+:'未填單價：本平台唔填假價。去供應商官網查每秒／每點價格，填入區間即刻估算；費用由你自己帳戶承擔。'};
+}
+const PUBLISH_PLATFORMS=[
+{id:'youtube',name:'YouTube／Shorts',cover:'1280×720（橫）／1080×1920（Shorts 直）',titleMax:100,
+tags:['AI動畫','動畫短片','廣東話'],note:'字幕檔上載 SRT 做多語言字幕軌；披露 AI 生成（如平台要求）'},
+{id:'xiaohongshu',name:'小紅書',cover:'1080×1440（3:4）／1080×1920（直）',titleMax:20,
+tags:['AI动画','动画短片','治愈系'],note:'標題短、封面大字；簡體文案用 zh-CN 版'},
+{id:'tiktok',name:'TikTok／抖音',cover:'1080×1920（9:16）',titleMax:150,
+tags:['#AIanimation','#animation','#fyp'],note:'首 2 秒鈎子；字幕燒入或上載 SRT'},
+{id:'reels',name:'Instagram Reels',cover:'1080×1920（9:16），封面安全區避開上下 UI',titleMax:150,
+tags:['#AI動畫','#香港創作','#animation'],note:'封面標題唔好貼邊；英文版文案吸海外觀眾'},
+{id:'bilibili',name:'Bilibili',cover:'1146×717（16:10）／1920×1080',titleMax:80,
+tags:['AI动画','原创动画','治愈'],note:'分集系列用合集功能；簡體標題同簡介'}
+];
+function buildPublishPack(project){
+const langs=(project.languages&&project.languages.versions)||{};
+const codes=Object.keys(langs).length?Object.keys(langs):['yue-HK'];
+const eps=project.kind==='series'&&project.series?project.series.episodes:[null];
+const lines=['《'+(project.title||'未命名')+'》發布包（唔自動上載，自己逐平台上載）',
+'梗概：'+(project.idea||''),''];
+PUBLISH_PLATFORMS.forEach(pf=>{ lines.push('===== '+pf.name+' =====',
+'封面尺寸：'+pf.cover,'標題長度建議：≤'+pf.titleMax+' 字','備註：'+pf.note);
+eps.forEach(ep=>{ codes.forEach(code=>{
+const ver=langs[code]; const data=ver&&ver.episodes&&ver.episodes[ep?ep.id:'single'];
+const title=(data&&data.title)||(ep?ep.title:project.title)||'';
+const cover=(data&&data.coverTitle)||project.title||'';
+lines.push('',
+' 標題：'+title.slice(0,pf.titleMax),
+' 封面標題：'+cover,
+' 描述：'+((data&&data.publishCopy)||(ep?ep.synopsis:project.idea)||''),
+' 標籤：'+pf.tags.join(' '),
+' 影片檔：'+exportFileName(ep?ep.index:null,code,'video','mp4')+
+'；字幕檔：'+exportFileName(ep?ep.index:null,code,'subtitles','srt'));});});
+lines.push('');});
+lines.push('發布前檢查：商用授權、水印、音樂授權、兒童內容政策、AI 生成披露、語言 QC 打勾。唔好俾帳號密碼任何平台以外嘅人。');
+return lines.join('\n');
+}
+
+
+/* ---------- Storyboard & character design centres (v1.2.0) ---------- */
+const SHOT_SIZES=['大遠景','遠景','全景','中景','中近景','近景','特寫','大特寫'];
+const CAMERA_ANGLES=['平視','高角度俯拍','低角度仰拍','鳥瞰','荷蘭角','過肩鏡頭','主觀鏡頭'];
+const FOCAL_FEELS=['廣角（空間感強）','標準（自然）','中長焦（壓縮空間）','長焦（背景虛化）'];
+const COMPOSITIONS=['三分法','引導線','框架構圖','留白','對稱','對角線','前景遮擋','中心構圖'];
+const LIGHTINGS=['清晨暖光','正午明亮','黃昏金光','夜景霓虹','陰天柔光','逆光剪影','室內暖燈','高對比戲劇光'];
+const COLOR_TONES={warm:'#f2a65a',calm:'#7fb3d5',sad:'#5a6b8a',tense:'#b3261e',joy:'#ffd93d',night:'#2b2b4f',nature:'#7bc47f',neutral:'#b8b3d9'};
+function sceneEmotion(s){ if(s.emotion)return clamp(Number(s.emotion),1,10);
+  const text=(s.action||'')+(s.dialogue||'');
+  if(/高潮|爆發|決戰|！|!/.test(text))return 9;
+  if(/懸念|緊張|危險|難題/.test(text))return 7;
+  if(/溫暖|笑|開心|完成/.test(text))return 6;
+  if(/傷心|離別|雨/.test(text))return 4;
+  return 5; }
+function rhythmData(scenes){
+  let acc=0; const points=(scenes||[]).map((s,i)=>{ const sec=Number(s.seconds||0);
+    const pt={index:i+1,seconds:sec,emotion:sceneEmotion(s),start:Math.round(acc*10)/10};
+    acc+=sec; return pt; });
+  const flags=[];
+  points.forEach(pt=>{ if(pt.seconds>=10&&pt.emotion<=4)
+    flags.push({index:pt.index,type:'boring',msg:'第 '+pt.index+' 鏡長 '+pt.seconds+' 秒但情緒低，可能太悶，考慮拆鏡或加反應鏡'}); });
+  for(let i=0;i+2<points.length;i++){ if(points.slice(i,i+3).every(p=>p.seconds<1.5))
+    flags.push({index:points[i].index,type:'fast',msg:'第 '+points[i].index+'–'+points[i+2].index+' 鏡連續好短，可能太急，觀眾跟唔切'}); }
+  let lowRun=0; points.forEach(pt=>{ lowRun=pt.emotion<=4?lowRun+1:0;
+    if(lowRun===3)flags.push({index:pt.index,type:'boring',msg:'連續 3 鏡情緒偏低（至第 '+pt.index+' 鏡），節奏可能拖，考慮加鈎子或轉折'}); });
+  return {points,flags,total:Math.round(acc*10)/10,
+    avgEmotion:points.length?Math.round(points.reduce((a,p)=>a+p.emotion,0)/points.length*10)/10:0};
+}
+function colorScript(scenes){
+  return (scenes||[]).map((s,i)=>{ const tone=s.colorTone||
+    (/夜|暗/.test(s.action||'')?'night':/緊張|危險/.test(s.action||'')?'tense':
+     /開心|笑/.test((s.action||'')+(s.dialogue||''))?'joy':
+     /傷心|雨/.test(s.action||'')?'sad':'warm');
+    return {index:i+1,tone,color:COLOR_TONES[tone]||COLOR_TONES.neutral,
+      lighting:s.lighting||'清晨暖光'}; });
+}
+function continuityRules(scenes){
+  const issues=[]; const list=scenes||[];
+  for(let i=1;i<list.length;i++){ const a=list[i-1],b=list[i];
+    if(a.screenDirection&&b.screenDirection&&a.screenDirection!==b.screenDirection&&
+       a.screenDirection!=='center'&&b.screenDirection!=='center'&&b.beat!=='建立鏡')
+      issues.push({index:b.index,type:'axis180',
+        msg:'第 '+a.index+'→'+b.index+' 鏡角色左右方向反轉，可能越過 180 度軸線，觀眾會混亂；加建立鏡或改方向'});
+    if(a.eyeline&&b.eyeline&&a.eyeline===b.eyeline&&a.dialogue&&b.dialogue)
+      issues.push({index:b.index,type:'eyeline',
+        msg:'第 '+a.index+'、'+b.index+' 鏡對話視線同方向，唔似望住對方，檢查視線匹配'});
+    if(a.propState&&b.propState&&a.propState!==b.propState&&!/拎|放|交|跌|開|關/.test(b.action||''))
+      issues.push({index:b.index,type:'prop',
+        msg:'第 '+b.index+' 鏡道具狀態由「'+a.propState+'」變「'+b.propState+'」但動作冇交代，補一鏡或改狀態'});
+    const sceneA=(a.assetRefs||[]).filter(r=>r.startsWith('@'));
+    const sceneB=(b.assetRefs||[]).filter(r=>r.startsWith('@'));
+    if(sceneA.length&&sceneB.length&&!sceneB.some(r=>sceneA.includes(r))&&
+       !/轉場|去到|到達|離開|cut|fade/i.test(b.action||''))
+      issues.push({index:b.index,type:'scene-jump',
+        msg:'第 '+b.index+' 鏡場景資產全換但冇轉場交代，考慮加轉場鏡或建立鏡'});
+    if(a.costumeNote&&b.costumeNote&&a.costumeNote!==b.costumeNote&&
+       !/換衫|換裝|著上|除低/.test(b.action||''))
+      issues.push({index:b.index,type:'costume',
+        msg:'第 '+b.index+' 鏡服裝由「'+a.costumeNote+'」變「'+b.costumeNote+'」但冇換裝交代'});
+  }
+  if(!issues.length)issues.push({index:0,type:'ok',msg:'分鏡連續性檢查通過：軸線、視線、道具、服裝同場景銜接未見衝突。'});
+  return issues;
+}
+function storyboardSuggestions(scenes){
+  const list=scenes||[]; const out=[];
+  if(list.length&&!['大遠景','遠景','全景'].includes(list[0].shotSize))
+    out.push({type:'establishing',insertAfter:0,title:'開場建立鏡',
+      reason:'第一鏡唔係全景，觀眾未清楚地點同人物關係',
+      scene:{beat:'建立鏡',shotSize:'全景',camera:'橫移',cameraEn:'gentle pan',seconds:3,
+        action:'建立鏡：交代地點、時間同主角位置',dialogue:'',subtitle:''}});
+  list.forEach((s,i)=>{ if(countChars(s.dialogue||'')>30)
+      out.push({type:'reaction',insertAfter:i+1,title:'反應鏡',
+        reason:'第 '+s.index+' 鏡對白長，加聽者反應鏡唔會悶',
+        scene:{beat:'反應鏡',shotSize:'近景',camera:'固定',cameraEn:'static',seconds:2,
+          action:'反應鏡：聽者表情變化，唔講嘢',dialogue:'',subtitle:''}});
+    const next=list[i+1];
+    if(next&&(s.assetRefs||[]).length&&(next.assetRefs||[]).length&&
+       !next.assetRefs.some(r=>s.assetRefs.includes(r)))
+      out.push({type:'transition',insertAfter:i+1,title:'轉場鏡',
+        reason:'第 '+s.index+'→'+next.index+' 鏡換場景，加轉場交代時間地點',
+        scene:{beat:'轉場鏡',shotSize:'遠景',camera:'拉遠',cameraEn:'slow pull back',seconds:2,
+          action:'轉場鏡：由上一場景過渡去下一場景',dialogue:'',subtitle:''}});
+    if(i===Math.floor(list.length/2)&&list.length>=6)
+      out.push({type:'insert',insertAfter:i+1,title:'插入特寫',
+        reason:'中段加道具／手部特寫，強調關鍵資訊',
+        scene:{beat:'插入特寫',shotSize:'特寫',camera:'推近',cameraEn:'slow push in',seconds:2,
+          action:'插入特寫：關鍵道具或手部動作',dialogue:'',subtitle:''}});
+  });
+  return out;
+}
+function applyStoryboardSuggestion(scenes,suggestion){
+  const out=JSON.parse(JSON.stringify(scenes||[]));
+  const tpl=suggestion.scene||{};
+  const scene=Object.assign({id:'s'+Date.now(),index:0,start:0,speed:'normal',sfx:'',
+    assetRefs:[],lipSync:false,versions:[]},tpl);
+  out.splice(clamp(suggestion.insertAfter||0,0,out.length),0,scene);
+  let t=0; out.forEach((s,i)=>{s.index=i+1;s.start=Math.round(t*10)/10;t+=Number(s.seconds||0);});
+  return out;
+}
+function moveShot(scenes,i,dir){ const j=i+dir; if(j<0||j>=scenes.length)return scenes;
+  const out=JSON.parse(JSON.stringify(scenes)); [out[i],out[j]]=[out[j],out[i]];
+  let t=0; out.forEach((s,k)=>{s.index=k+1;s.start=Math.round(t*10)/10;t+=Number(s.seconds||0);});
+  return out; }
+const CHARACTER_SPEC_FIELDS=[
+ {key:'age',zh:'年齡'},{key:'body',zh:'身形'},{key:'hairStyle',zh:'髮型'},
+ {key:'hairColor',zh:'髮色'},{key:'eyeColor',zh:'瞳色'},{key:'signature',zh:'標誌特徵'},
+ {key:'outfitLayers',zh:'服裝層次'},{key:'palette',zh:'配色板'},{key:'silhouette',zh:'剪影特徵'},
+ {key:'appearance',zh:'外貌'},{key:'outfit',zh:'服裝'},{key:'locked',zh:'鎖定特徵'}];
+function characterSpecScore(char){
+  char=char||{}; const filled=CHARACTER_SPEC_FIELDS.filter(f=>String(char[f.key]||'').trim());
+  const missing=CHARACTER_SPEC_FIELDS.filter(f=>!String(char[f.key]||'').trim()).map(f=>f.zh);
+  return {score:Math.round(filled.length/CHARACTER_SPEC_FIELDS.length*100),
+    filled:filled.length,total:CHARACTER_SPEC_FIELDS.length,missing};
+}
+function silhouetteCheck(char){
+  char=char||{}; let score=0; const tips=[];
+  if(char.signature){score+=35;}else tips.push('加一個標誌特徵（帽／圍巾／髮型／道具），遠鏡都認到');
+  if(char.hairStyle){score+=25;}else tips.push('寫清髮型，剪影辨識靠髮型');
+  if(char.palette){score+=20;}else tips.push('定配色板，主色唔好同背景撞');
+  if(char.silhouette){score+=20;}else tips.push('寫剪影特徵（高瘦／圓潤／大頭比例等）');
+  return {score,tips,level:score>=80?'辨識度高':score>=50?'中等，補埋標誌特徵':'辨識度低，遠鏡易同其他角色混淆'};
+}
+function childSafetyCheck(char,audience){
+  const warnings=[]; const age=Number(char&&char.age);
+  const isChild=(age&&age<18)||audience==='kids';
+  const outfit=String((char&&char.outfit)||'')+String((char&&char.outfitLayers)||'');
+  if(isChild&&/性感|低胸|短裙|泳裝|緊身|露/.test(outfit))
+    warnings.push('兒童角色服裝要年齡合適、唔性感化，請改日常／運動／校服類服裝。');
+  if(isChild)warnings.push('兒童角色安全：唔好用真兒童相片做參考圖公開分享；年齡、學校等個人資料唔好寫入公開文案。');
+  return warnings;
+}
+function characterPromptPack(char,styleId){
+  const st=styleById(styleId); char=char||{};
+  const base=[char.name,char.age?char.age+'歲':'',char.body,char.hairStyle,char.hairColor,
+    char.eyeColor?char.eyeColor+'眼睛':'',char.signature,char.outfit,char.outfitLayers,
+    char.palette?'palette: '+char.palette:'',char.locked].filter(Boolean).join(', ');
+  const mk=(en,zh)=>({en:st.prompt+'. Character: '+base+'. '+en+
+      ' Consistent design, no text, no watermark.',zh:st.zh+'風格，角色：'+base+'。'+zh});
+  return {
+   turnaround:mk('Character turnaround sheet: front, side and back views in a row, same outfit, plain background.',
+     '三視 turnaround：正面、側面、背面一排，同一服裝，淨色背景。'),
+   expressions:mk('Expression sheet: happy, surprised, sad, angry, thinking, determined, shy — same face.',
+     '表情表：開心、驚訝、傷心、嬲、諗緊嘢、堅定、害羞，同一張臉。'),
+   poses:mk('Pose sheet: standing, walking, running, waving, sitting, pointing, hugging.',
+     '動作姿勢表：企、行、跑、揮手、坐、指向、擁抱。'),
+   outfits:{daily:mk('Daily outfit variant.','日常服裝變體。'),
+     battle:mk('Action / adventure outfit variant, age-appropriate.','冒險／戰鬥服裝變體，年齡合適。'),
+     festival:mk('Festival outfit variant.','節日服裝變體。'),
+     ageChange:mk('Age-change variant: younger and older versions, same signature features.',
+       '年齡變化變體：年輕版同年長版，保留標誌特徵。')}
+  };
+}
+function consistencyChecklist(scene){
+  const c=(scene&&scene.consistency)||{};
+  const items=[['hair','髮型冇走樣'],['outfit','服裝一致'],['palette','配色一致'],['signature','標誌物齊全']];
+  return {items:items.map(([key,zh])=>({key,zh,done:!!c[key]})),
+    done:items.filter(([key])=>c[key]).length,total:items.length};
+}
+
+
+/* ---------- Consistency guard system (v1.2.0) ---------- */
+function defaultStyleRecipe(project){
+  const st=styleById(project&&project.style);
+  return {style:st.id,styleName:st.zh,line:'清晰線條',shading:'賽璐璐上色加柔和漸層',
+    proportions:'成人比例（兒童角色按年齡）',lighting:'柔和電影光',palette:st.palette.join(' '),
+    negative:st.neg,seed:(project&&project.seed)||42,model:'',modelVersion:''};
+}
+function freezeStyleBible(project,recipe){
+  const prev=project.styleBible;
+  const bible={version:prev?prev.version+1:1,frozen:true,
+    frozenAt:new Date().toISOString(),
+    recipe:Object.assign(defaultStyleRecipe(project),recipe||{}),
+    history:prev?[...(prev.history||[]),{version:prev.version,recipe:prev.recipe,
+      frozenAt:prev.frozenAt}]:[]};
+  return bible;
+}
+function styleRecipeText(bible){
+  if(!bible||!bible.recipe)return '';
+  const r=bible.recipe;
+  return 'FROZEN STYLE BIBLE v'+bible.version+': style '+r.styleName+
+   ', line: '+r.line+', shading: '+r.shading+', proportions: '+r.proportions+
+   ', lighting: '+r.lighting+', palette: '+r.palette+
+   (r.seed!==''&&r.seed!=null?', seed '+r.seed:'')+
+   (r.model?', model '+r.model+(r.modelVersion?' '+r.modelVersion:''):'')+
+   '. Do not deviate from this recipe in any shot.';
+}
+function characterAnchors(char){
+  char=char||{}; const anchors=[];
+  const push=(label,val)=>{ if(val&&anchors.length<5)anchors.push(label+'：'+val); };
+  push('髮型',char.hairStyle||char.appearance);
+  push('瞳色',char.eyeColor);
+  push('標誌',char.signature||char.locked);
+  push('服裝主色',char.palette||char.outfit);
+  push('剪影',char.silhouette||char.body);
+  if(Array.isArray(char.anchors))char.anchors.forEach(a=>{
+    if(a&&anchors.length<5&&!anchors.includes(a))anchors.push(a); });
+  return anchors.slice(0,5);
+}
+function anchorText(characters){
+  return (characters||[]).map(c=>c.name+' identity anchors (never change): '+
+    characterAnchors(c).join('; ')).join(' | ');
+}
+function checkModelSwitch(prevModel,newModel,prevVersion,newVersion){
+  if(!prevModel||!newModel||(prevModel===newModel&&(!newVersion||prevVersion===newVersion)))
+    return {warn:false,msg:'同一模型同一版本，一致性風險最低。'};
+  return {warn:true,
+    msg:'⚠️ 轉模型／版本（'+prevModel+' '+(prevVersion||'')+' → '+newModel+' '+(newVersion||'')+
+    '）一致性風險上升：畫風、臉型、配色都可能漂移。建議先做一鏡對照測試鏡，同黃金參考集並排比較，合格先批量生成；唔好中途成集轉模型。',
+    testShot:'對照測試鏡：用第一集代表鏡同一個提示詞＋參考圖喺新模型生成一次，逐項 QC（臉型／髮型／服裝／配色／畫風／比例）合格先用。'};
+}
+function selectGoldenReferences(episodes){
+  const eps=episodes||[]; if(!eps.length)return [];
+  const first=eps[0]; const scenes=first.scenes||[];
+  if(!scenes.length)return [{episode:1,sceneIndex:0,label:'第一集定版後抽代表鏡'}];
+  const picks=[0,Math.floor(scenes.length/2),scenes.length-1];
+  const closeup=scenes.findIndex(s=>/近景|特寫/.test(s.shotSize||''));
+  if(closeup>=0&&!picks.includes(closeup))picks.push(closeup);
+  return [...new Set(picks)].map(i=>({episode:1,sceneIndex:scenes[i].index,
+    frame:scenes[i].frame||'',action:scenes[i].action||'',
+    label:'黃金參考 · EP01 鏡 '+scenes[i].index}));
+}
+const QC_ITEMS=[['face','臉型'],['hair','髮型'],['outfit','服裝'],['palette','配色'],
+ ['style','畫風'],['proportions','比例']];
+function scoreShotQC(qc){
+  qc=qc||{}; const values={pass:2,minor:1,retake:0};
+  const scored=QC_ITEMS.filter(([k])=>qc[k] in values);
+  if(!scored.length)return {score:null,needsRetake:false,scored:0,
+    label:'未評分'};
+  const raw=scored.reduce((a,[k])=>a+values[qc[k]],0);
+  const score=Math.round(raw/(scored.length*2)*100);
+  const needsRetake=scored.some(([k])=>qc[k]==='retake')||score<70;
+  return {score,needsRetake,scored:scored.length,
+    label:score>=90?'優秀':score>=70?'合格（輕微偏差可接受）':'低分，入重拍佇列'};
+}
+function fixPromptForShot(scene,characters,bible){
+  return 'Retake with stronger identity lock. '+anchorText(characters)+
+   (bible?' '+styleRecipeText(bible):'')+
+   ' Attach character turnaround + expression reference images. Reduce camera movement amplitude, '+
+   'avoid extreme close-up, keep outfit main colour and hairstyle identical to golden reference. '+
+   'Shot action: '+(scene.action||'');
+}
+function retakeQueue(scenes,characters,bible){
+  return (scenes||[]).map(s=>({scene:s,qc:scoreShotQC(s.driftQc)}))
+    .filter(x=>x.qc.needsRetake)
+    .map(x=>({index:x.scene.index,score:x.qc.score,
+      fixPrompt:fixPromptForShot(x.scene,characters,bible),
+      advice:'加強錨點提示詞＋加參考圖＋降運鏡幅度，先重拍關鍵幀合格先出影片'}));
+}
+function consistencyDashboard(project){
+  const eps=project.kind==='series'&&project.series?project.series.episodes:
+    [{index:1,title:project.title,scenes:project.scenes||[]}];
+  const perEpisode=eps.map(ep=>{ const scores=(ep.scenes||[])
+      .map(s=>scoreShotQC(s.driftQc)).filter(x=>x.score!=null);
+    return {episode:ep.index,title:ep.title,
+      avg:scores.length?Math.round(scores.reduce((a,x)=>a+x.score,0)/scores.length):null,
+      scored:scores.length,retakes:scores.filter(x=>x.needsRetake).length}; });
+  const itemTotals={}; QC_ITEMS.forEach(([k])=>itemTotals[k]={minor:0,retake:0});
+  eps.forEach(ep=>(ep.scenes||[]).forEach(s=>{ QC_ITEMS.forEach(([k])=>{
+    const v=s.driftQc&&s.driftQc[k]; if(v==='minor')itemTotals[k].minor++;
+    if(v==='retake')itemTotals[k].retake++; }); }));
+  const worstItem=Object.entries(itemTotals)
+    .sort((a,b)=>(b[1].retake*2+b[1].minor)-(a[1].retake*2+a[1].minor))[0];
+  return {perEpisode,itemTotals,
+    worstItem:worstItem&&(worstItem[1].retake||worstItem[1].minor)?
+      {key:worstItem[0],zh:(QC_ITEMS.find(x=>x[0]===worstItem[0])||[])[1],
+       ...worstItem[1]}:null,
+    honestNote:'誠實講：生成模型唔保證 100% 唔漂移。本系統做預防（凍結配方＋錨點＋參考圖）、偵測（逐鏡 QC）同重拍閉環，唔承諾零漂移。'};
+}
+const GENERATION_STRATEGY=[
+ '先關鍵幀後影片：關鍵幀 QC 合格先出影片，唔好直接文生影片全集',
+ '首尾幀鎖定：本鏡關鍵幀做首幀、下一鏡做尾幀，轉場同角色都穩啲',
+ '大特寫減少：臉部大特寫最易漂移，重要對白用中近景代替',
+ '複雜動作拆鏡：一個鏡頭一個主要動作，唔好同時轉身＋揮手＋跑',
+ '同一場景批量同批生成：同一模型、同一版本、同一 seed 範圍一次過出',
+ '全系列同一模型同一版本；轉模型先做對照測試鏡',
+ '本地 ComfyUI 進階：LoRA 鎖角色、IP-Adapter 餵參考圖、ControlNet 鎖姿勢／構圖（留意模型授權同硬件）'
+];
+
+
+/* ---------- ComfyUI deep integration (v1.2.0) ----------
+   Honest architecture: this website cannot embed ComfyUI itself.
+   It connects to the user's own ComfyUI service (localhost:8188 or LAN PC). */
+const COMFY_WORKFLOWS=[
+ {id:'keyframe',zh:'關鍵幀生圖',en:'Keyframe image',vram:'6GB+ VRAM（SDXL）／4GB（SD1.5）',
+  nodes:['CheckpointLoaderSimple','CLIPTextEncode','KSampler','VAEDecode','SaveImage'],
+  models:['用戶自己嘅 checkpoint（唔捆綁模型檔）'],license:'ComfyUI GPL-3.0；模型授權以模型頁為準'},
+ {id:'ipadapter',zh:'角色一致 IP-Adapter＋參考圖',en:'Character consistency IP-Adapter',vram:'8GB+ VRAM',
+  nodes:['IPAdapterUnifiedLoader','IPAdapter','LoadImage','KSampler'],
+  models:['IP-Adapter 模型＋CLIP Vision（用戶自備）'],license:'ComfyUI GPL-3.0；IP-Adapter 授權以原項目為準'},
+ {id:'controlnet-pose',zh:'姿勢控制 ControlNet OpenPose',en:'Pose ControlNet',vram:'8GB+ VRAM',
+  nodes:['ControlNetLoader','OpenposePreprocessor','ControlNetApplyAdvanced'],
+  models:['ControlNet OpenPose 模型（用戶自備）'],license:'ComfyUI GPL-3.0；ControlNet 模型授權以原項目為準'},
+ {id:'style-lora',zh:'畫風 LoRA',en:'Style LoRA',vram:'6GB+ VRAM',
+  nodes:['LoraLoader','CLIPTextEncode','KSampler'],
+  models:['用戶自己訓練／下載嘅 LoRA（留意授權）'],license:'LoRA 授權逐個查；唔好用未授權角色 LoRA 商用'},
+ {id:'img2vid-wan',zh:'圖生影片 Wan',en:'Image-to-video Wan',vram:'12GB+ VRAM（量化版較低，速度慢）',
+  nodes:['WanImageToVideo','KSampler','VAEDecode','SaveAnimatedWEBP'],
+  models:['Wan 模型（用戶自備，檔案大）'],license:'Wan Apache-2.0；ComfyUI GPL-3.0'},
+ {id:'animatediff',zh:'動畫插幀 AnimateDiff',en:'AnimateDiff',vram:'8GB+ VRAM',
+  nodes:['ADE_AnimateDiffLoaderWithContext','KSampler','VHS_VideoCombine'],
+  models:['AnimateDiff motion module（用戶自備）'],license:'AnimateDiff Apache-2.0；ComfyUI GPL-3.0'},
+ {id:'interpolate',zh:'補幀',en:'Frame interpolation',vram:'6GB+ VRAM',
+  nodes:['RIFE VFI / FILM VFI（自訂節點）'],models:['RIFE／FILM 模型（用戶自備）'],
+  license:'節點同模型授權以原項目為準'},
+ {id:'upscale',zh:'超解像',en:'Upscale',vram:'6GB+ VRAM',
+  nodes:['UpscaleModelLoader','ImageUpscaleWithModel'],
+  models:['Real-ESRGAN 等放大模型（用戶自備）'],license:'模型授權以原項目為準'},
+ {id:'inpaint',zh:'局部重繪 Inpaint',en:'Inpainting',vram:'6GB+ VRAM',
+  nodes:['LoadImage','VAEEncodeForInpaint','KSampler'],
+  models:['Inpainting checkpoint（用戶自備）'],license:'模型授權以原項目為準'},
+ {id:'rembg',zh:'去背',en:'Background removal',vram:'4GB+ VRAM／CPU 可行',
+  nodes:['RMBG / BRIA_RMBG（自訂節點）'],models:['去背模型（用戶自備）'],
+  license:'模型授權以原項目為準，商用前查清'}
+];
+function comfyWorkflowTemplate(id){
+  const meta=COMFY_WORKFLOWS.find(w=>w.id===id)||COMFY_WORKFLOWS[0];
+  // API-format workflow JSON skeleton with placeholders the platform fills.
+  const wf={
+   '1':{class_type:'CheckpointLoaderSimple',inputs:{ckpt_name:'{{checkpoint}}'}},
+   '2':{class_type:'CLIPTextEncode',inputs:{text:'{{prompt}}',clip:['1',1]}},
+   '3':{class_type:'CLIPTextEncode',inputs:{text:'{{negative}}',clip:['1',1]}},
+   '4':{class_type:'EmptyLatentImage',inputs:{width:'{{width}}',height:'{{height}}',batch_size:1}},
+   '5':{class_type:'KSampler',inputs:{seed:'{{seed}}',steps:24,cfg:7,
+     sampler_name:'euler',scheduler:'normal',denoise:1,
+     model:['1',0],positive:['2',0],negative:['3',0],latent_image:['4',0]}},
+   '6':{class_type:'VAEDecode',inputs:{samples:['5',0],vae:['1',2]}},
+   '7':{class_type:'SaveImage',inputs:{filename_prefix:'anistage_{{shot}}',images:['6',0]}}
+  };
+  if(id==='ipadapter'){ wf['8']={class_type:'IPAdapterUnifiedLoader',
+      inputs:{model:['1',0],preset:'PLUS (high strength)'}};
+    wf['9']={class_type:'LoadImage',inputs:{image:'{{reference_image}}'}};
+    wf['10']={class_type:'IPAdapter',inputs:{model:['8',0],ipadapter:['8',1],
+      image:['9',0],weight:'{{ipadapter_weight}}',start_at:0,end_at:1}};
+    wf['5'].inputs.model=['10',0]; }
+  if(id==='style-lora'){ wf['8']={class_type:'LoraLoader',
+    inputs:{model:['1',0],clip:['1',1],lora_name:'{{lora}}',
+      strength_model:'{{lora_weight}}',strength_clip:'{{lora_weight}}'}};
+    wf['5'].inputs.model=['8',0]; wf['2'].inputs.clip=['8',1]; wf['3'].inputs.clip=['8',1]; }
+  if(id==='controlnet-pose'){ wf['8']={class_type:'ControlNetLoader',
+      inputs:{control_net_name:'{{controlnet}}'}};
+    wf['9']={class_type:'LoadImage',inputs:{image:'{{pose_image}}'}};
+    wf['10']={class_type:'ControlNetApplyAdvanced',inputs:{positive:['2',0],negative:['3',0],
+      control_net:['8',0],image:['9',0],strength:0.8,start_percent:0,end_percent:1}};
+    wf['5'].inputs.positive=['10',0]; wf['5'].inputs.negative=['10',1]; }
+  if(id==='inpaint'){ wf['8']={class_type:'LoadImage',inputs:{image:'{{reference_image}}'}};
+    wf['9']={class_type:'VAEEncodeForInpaint',inputs:{pixels:['8',0],vae:['1',2],
+      mask:['8',1],grow_mask_by:6}};
+    wf['5'].inputs.latent_image=['9',0]; wf['5'].inputs.denoise=0.75; }
+  if(['img2vid-wan','animatediff','interpolate','upscale','rembg'].includes(id)){
+    wf['_note']={class_type:'AniStageNote',inputs:{text:
+      meta.zh+'：呢個係參數骨架，實際節點名視乎你 ComfyUI 版本同自訂節點包；'+
+      '喺自己 ComfyUI 匯入後按提示換節點／模型，唔好直接當成保證可跑。所需節點：'+
+      meta.nodes.join('、')}};
+  }
+  return {id:meta.id,name:meta.zh,meta,workflow:wf};
+}
+function fillComfyWorkflow(template,params){
+  params=params||{};
+  const defaults={checkpoint:'model.safetensors',prompt:'',negative:'',width:1024,height:1024,
+    seed:42,shot:'shot',reference_image:'reference.png',pose_image:'pose.png',
+    ipadapter_weight:0.8,lora:'style.safetensors',lora_weight:0.8,
+    controlnet:'controlnet-openpose.safetensors'};
+  const values=Object.assign({},defaults,params);
+  let text=JSON.stringify(template.workflow||template);
+  Object.keys(values).forEach(k=>{
+    text=text.split('{{'+k+'}}').join(String(values[k]).replace(/"/g,'\\"')); });
+  // numeric placeholders that were quoted become numbers where appropriate
+  const parsed=JSON.parse(text);
+  const numericKeys=['width','height','seed','weight','strength_model','strength_clip'];
+  Object.values(parsed).forEach(node=>{ if(!node||!node.inputs)return;
+    Object.keys(node.inputs).forEach(k=>{ if(numericKeys.includes(k)&&
+      typeof node.inputs[k]==='string'&&node.inputs[k]!==''&&!isNaN(Number(node.inputs[k])))
+      node.inputs[k]=Number(node.inputs[k]); }); });
+  return parsed;
+}
+function comfyParamsFromProject(project,scene,assets){
+  const pr=shotPrompt(project,scene,assets||[]);
+  const bible=project.styleBible&&project.styleBible.frozen?project.styleBible.recipe:{};
+  const fmt=FORMATS[project.ratio]||FORMATS['16:9'];
+  return {prompt:pr.image,negative:pr.negative,seed:Number(bible.seed)||42,
+    width:fmt.w,height:fmt.h,shot:'EP_shot'+scene.index,
+    ipadapter_weight:0.8,lora_weight:0.8,
+    reference_image:'anistage-reference.png'};
+}
+const COMFY_SUSPICIOUS=['exec','eval','subprocess','os.system','shell','download','http://','https://',
+ 'api_key','password','token','webhook','curl','wget','powershell','rm -rf'];
+function inspectComfyWorkflow(jsonText){
+  const warnings=[]; let parsed=null;
+  try{ parsed=typeof jsonText==='string'?JSON.parse(jsonText):jsonText; }
+  catch(e){ return {ok:false,warnings:['JSON 格式唔啱，唔會匯入。'],nodes:[]}; }
+  const text=JSON.stringify(parsed).toLowerCase();
+  COMFY_SUSPICIOUS.forEach(k=>{ if(text.includes(k))
+    warnings.push('發現可疑字眼「'+k+'」：可能涉及外部連線／執行程式，請喺自己 ComfyUI 逐個節點檢查先匯入。'); });
+  const nodes=Object.values(parsed).map(n=>n&&n.class_type).filter(Boolean);
+  const unknown=nodes.filter(n=>!/^[A-Za-z0-9_]+$/.test(n));
+  if(unknown.length)warnings.push('有節點名稱格式異常：'+unknown.join('、'));
+  return {ok:warnings.length===0,warnings,nodes,
+    note:'本平台唔會執行你貼上嘅任意程式碼；工作流只會送去你自己填嘅 ComfyUI 位址執行。'};
+}
+function comfyQueueReducer(state,action){
+  state=state||{jobs:[]}; const jobs=JSON.parse(JSON.stringify(state.jobs||[]));
+  const find=id=>jobs.find(j=>j.id===id);
+  switch(action.type){
+   case 'enqueue': jobs.push({id:action.id,shotIndex:action.shotIndex,
+     workflowId:action.workflowId,status:'queued',promptId:null,error:'',retries:0}); break;
+   case 'submitted': {const j=find(action.id); if(j){j.status='running';j.promptId=action.promptId||null;} break;}
+   case 'done': {const j=find(action.id); if(j){j.status='done';j.image=action.image||'';} break;}
+   case 'failed': {const j=find(action.id); if(j){j.status='failed';j.error=action.error||'失敗';} break;}
+   case 'retry': {const j=find(action.id); if(j&&j.status==='failed'){
+     j.status='queued';j.error='';j.retries=(j.retries||0)+1;} break;}
+   case 'cancel': {const j=find(action.id); if(j&&['queued','running'].includes(j.status))
+     j.status='cancelled'; break;}
+   case 'clear-done': return {jobs:jobs.filter(j=>j.status!=='done')};
+  }
+  return {jobs};
+}
+function parseComfySystemStats(json){
+  if(!json||typeof json!=='object')return {ok:false,error:'回覆格式唔啱'};
+  const sys=json.system||{}; const devices=json.devices||[];
+  const gpu=devices[0]||{};
+  return {ok:true,os:sys.os||'',python:sys.python_version||'',
+    gpuName:gpu.name||'未報告',vramTotal:gpu.vram_total||0,vramFree:gpu.vram_free||0,
+    vramFreeGB:gpu.vram_free?Math.round(gpu.vram_free/1073741824*10)/10:null};
+}
+function comfyConnectionError(err,base){
+  return '連唔到 ComfyUI（'+base+'）：'+(err&&err.message?err.message:err)+
+   '。檢查：ComfyUI 開咗未、位址埠號啱唔啱、啟動有冇加 --enable-cors-header、防火牆有冇擋。'+
+   '連唔到唔會假裝成功；你可以匯出交接包／工作流 JSON，喺自己 ComfyUI 手動執行。';
+}
+
+
+/* ---------- ComfyUI 傻瓜模式：講要求，系統處理 ---------- */
+const COMFY_PRESETS=[
+ {id:'preset-consistent',zh:'角色一致生圖',desc:'用參考圖鎖住角色外貌，唔使識節點',workflowId:'ipadapter'},
+ {id:'preset-img2vid',zh:'圖生影片',desc:'關鍵幀變郁動畫面',workflowId:'img2vid-wan'},
+ {id:'preset-polish',zh:'補幀超解像',desc:'畫面更順更清',workflowId:'interpolate'},
+ {id:'preset-keyframe',zh:'一鍵關鍵幀',desc:'按劇本同畫風自動生圖',workflowId:'keyframe'},
+ {id:'preset-pose',zh:'指定動作姿勢',desc:'行路、揮手等動作跟參考姿勢',workflowId:'controlnet-pose'}
+];
+function comfyPickWorkflow(request,opts){
+ opts=opts||{}; const r=String(request||'');
+ const hasRef=!!opts.hasReference;
+ if(/補幀|唔順|卡頓|interpolat/i.test(r))return {workflowId:'interpolate',reason:'你想畫面更順，系統揀咗補幀配方。'};
+ if(/超解像|放大|高清|模糊|upscal/i.test(r))return {workflowId:'upscale',reason:'你想畫面更清，系統揀咗超解像配方。'};
+ if(/去背|透明背景|摳圖|rembg/i.test(r))return {workflowId:'rembg',reason:'你想去背景，系統揀咗去背配方。'};
+ if(/局部|改一忽|重繪|inpaint/i.test(r))return {workflowId:'inpaint',reason:'你想改畫面一部分，系統揀咗局部重繪配方。'};
+ if(/一樣|同上一集|唔好變樣|唔好變樣/i.test(r)&&!/圖生影片|影片|video/i.test(r))
+   return {workflowId:'ipadapter',reason:'你想角色同之前一樣，系統用參考圖鎖住外貌，動作要求會一齊寫入提示詞。'};
+ if(/郁|影片|行路|跑|動作.*片|圖生影片|animate|video/i.test(r)&&!/姿勢|pose/i.test(r))
+   return {workflowId:'img2vid-wan',reason:'你想畫面郁起嚟，系統揀咗圖生影片配方（Wan）。'};
+ if(/姿勢|pose|行路動作|揮手|企姿/i.test(r))return {workflowId:'controlnet-pose',reason:'你指定咗動作姿勢，系統揀咗姿勢控制配方。'};
+ if(/一樣|同上一集|唔好變樣|一致|參考圖|same character/i.test(r)||hasRef)
+   return {workflowId:'ipadapter',reason:'你想角色同之前一樣，系統用參考圖鎖住外貌。'};
+ if(/畫風|風格|lora/i.test(r))return {workflowId:'style-lora',reason:'你想統一畫風，系統揀咗畫風配方。'};
+ return {workflowId:'keyframe',reason:'系統用一鍵關鍵幀配方幫你生圖，唔使你揀節點。'};
+}
+function comfyAutoParams(vramGB,workflowId){
+ const v=Number(vramGB)||0;
+ if(v>0&&v<6)return {width:768,height:432,steps:20,modelSize:'細模型（慳記憶體）',plain:'你部機顯示記憶體較細，系統自動用細尺寸快速版，唔使你調。',cloudFallback:true};
+ if(v>=6&&v<10)return {width:1024,height:576,steps:28,modelSize:'標準模型',plain:'系統按你部機能力自動揀咗標準尺寸。',cloudFallback:false};
+ if(v>=10)return {width:1280,height:720,steps:32,modelSize:'大模型（畫質優先）',plain:'你部機夠力，系統自動用高畫質尺寸。',cloudFallback:false};
+ return {width:1024,height:576,steps:28,modelSize:'標準模型（未偵測到顯示記憶體）',plain:'未偵測到顯示記憶體，先用標準尺寸；太慢可一鍵降尺寸。',cloudFallback:false};
+}
+function comfyTranslateError(msg){
+ const m=String(msg||'');
+ if(/out of memory|CUDA.*memory|VRAM|allocation/i.test(m))
+  return {plain:'顯示記憶體唔夠，幅圖太大部機頂唔順。',fix:'lower-resolution',fixLabel:'一鍵降尺寸重試'};
+ if(/not found|No such file|checkpoint.*missing|model.*missing|does not exist/i.test(m))
+  return {plain:'缺咗一個模型檔，系統未搵到要下載嗰個。',fix:'download-list',fixLabel:'睇下載清單（放邊個資料夾）'};
+ if(/Failed to fetch|NetworkError|ECONNREFUSED|連唔到|timeout/i.test(m))
+  return {plain:'連唔到你部機嘅 ComfyUI，可能未開或者位址唔啱。',fix:'connection-checklist',fixLabel:'開連線檢查清單'};
+ if(/node.*not|Unknown node|class_type/i.test(m))
+  return {plain:'缺咗一個功能組件（節點），要裝返先用到呢個配方。',fix:'health-check',fixLabel:'一鍵體檢睇缺咩'};
+ if(/prompt.*invalid|validation|400/i.test(m))
+  return {plain:'送出嘅要求有部分唔啱，系統會幫你用預設配方再試。',fix:'use-preset',fixLabel:'用預設配方重試'};
+ return {plain:'生成出咗問題，原文已保留俾進階用戶睇；你可以一鍵用預設配方重試，或者轉免費雲端路線。',fix:'use-preset',fixLabel:'用預設配方重試',raw:m};
+}
+const COMFY_MODEL_FOLDERS={
+ checkpoint:{folder:'models/checkpoints',zh:'主模型放呢度'},
+ ipadapter:{folder:'models/ipadapter',zh:'角色一致模型放呢度'},
+ clip_vision:{folder:'models/clip_vision',zh:'參考圖理解模型放呢度'},
+ controlnet:{folder:'models/controlnet',zh:'姿勢控制模型放呢度'},
+ lora:{folder:'models/loras',zh:'畫風模型放呢度'},
+ upscale:{folder:'models/upscale_models',zh:'超解像模型放呢度'}
+};
+function comfyHealthCheck(input){
+ input=input||{}; const items=[];
+ const stats=input.stats;
+ items.push(stats&&stats.ok
+  ?{id:'running',ok:true,plain:'ComfyUI 已開，連得到。'+(stats.gpuName?'顯示卡：'+stats.gpuName:'')}
+  :{id:'running',ok:false,plain:'未連到 ComfyUI：先開咗佢，或者撳下面一鍵安裝助手。',fix:'installer'});
+ const vram=stats&&stats.vramFreeGB;
+ if(vram!=null)items.push(vram>=4
+  ?{id:'vram',ok:true,plain:'顯示記憶體夠用（可用約 '+vram+'GB），系統會自動調尺寸。'}
+  :{id:'vram',ok:false,plain:'顯示記憶體較少（可用約 '+vram+'GB），系統會自動降尺寸；搞唔掂可轉免費雲端 Key 路線。',fix:'cloud-fallback'});
+ const available=new Set(input.availableNodes||[]);
+ (input.requiredWorkflows||['keyframe','ipadapter']).forEach(wid=>{
+  const wf=COMFY_WORKFLOWS.find(w=>w.id===wid); if(!wf)return;
+  const missing=(wf.nodes||[]).filter(n=>available.size&&!available.has(n.split(' ')[0]));
+  items.push(missing.length
+   ?{id:'nodes-'+wid,ok:false,plain:'「'+wf.zh+'」缺功能組件：'+missing.join('、')+'。去 ComfyUI Manager 搜尋安裝，唔使自己寫程式。',fix:'manager'}
+   :{id:'nodes-'+wid,ok:true,plain:'「'+wf.zh+'」功能組件齊全（或未提供清單時以實際生成為準）。'});
+ });
+ items.push({id:'models',ok:true,plain:'模型檔唔會由本平台捆綁或靜默下載；缺模型時體檢會話你知放邊個資料夾。',
+  folders:Object.values(COMFY_MODEL_FOLDERS)});
+ const ok=items.every(i=>i.ok);
+ return {ok,items,cloudFallback:!ok||(vram!=null&&vram<4),
+  plain:ok?'體檢通過：撳預設配方卡就可以生成，唔使見節點圖。':'有項目要處理，逐項跟白話清單做就得；或者轉免費雲端 Key 路線，唔會卡死。'};
+}
+function comfyInstallerScript(platform){
+ const head='REM AniStage Studio ComfyUI 一鍵安裝助手（內容公開可檢視）\n'+
+  'REM 只做：下載官方 ComfyUI + 用啟動參數開。唔會靜默執行，要你自己撳。\n'+
+  'REM 誠實講：瀏覽器唔可以代你安裝軟件，呢步要你撳一次。\n';
+ if(platform==='mac')return {filename:'install-comfyui.command',content:
+  '#!/bin/bash\n# AniStage Studio ComfyUI 一鍵安裝助手（內容公開可檢視）\n'+
+  '# 只做：下載官方 ComfyUI + 用啟動參數開。唔會靜默執行，要你自己撳。\n'+
+  '# 誠實講：瀏覽器唔可以代你安裝軟件，呢步要你撳一次。\n'+
+  'set -e\ncd "$HOME"\n'+
+  'if [ ! -d ComfyUI ]; then git clone https://github.com/comfyanonymous/ComfyUI.git; fi\n'+
+  'cd ComfyUI\npython3 -m pip install -r requirements.txt\n'+
+  'echo "而家啟動 ComfyUI（只限自己部機，唔好暴露互聯網）"\n'+
+  'python3 main.py --enable-cors-header\n'};
+ return {filename:'install-comfyui.bat',content:head+
+  '@echo off\r\ncd /d %USERPROFILE%\r\n'+
+  'if not exist ComfyUI git clone https://github.com/comfyanonymous/ComfyUI.git\r\n'+
+  'cd ComfyUI\r\npython -m pip install -r requirements.txt\r\n'+
+  'echo 而家啟動 ComfyUI（只限自己部機，唔好暴露互聯網）\r\n'+
+  'python main.py --enable-cors-header\r\npause\r\n'};
+}
+function comfyPlainStatus(status){
+ return {queued:'排隊中',running:'生成中…',done:'完成 ✓',failed:'出咗問題（有白話修法）',cancelled:'已取消'}[status]||status;
+}
+function comfyCloudFallbackAdvice(vramGB){
+ const v=Number(vramGB)||0;
+ if(v>0&&v<4)return {suggest:true,plain:'你部機顯示記憶體較少，唔使死撐 ComfyUI：轉免費雲端 Key 路線（Groq／Cloudflare／OpenRouter 免費層）一樣做到劇本同生圖，唔使搞節點。'};
+ return {suggest:false,plain:'本機夠力可以用 ComfyUI 傻瓜模式；想更快可同時用免費雲端 Key 路線。'};
+}
+
+/* ---------- 開源資源中心：連接用戶自己安裝，唔捆綁程式碼 ---------- */
+/* 避 GPL 傳染：本站只連接用戶自己安裝嘅服務／匯出交接包，唔抄碼、唔捆綁。 */
+const OSS_CATEGORIES=['引擎','一致性','低 VRAM','工具','授權警示'];
+function oss(name,cat,use,license,vram,difficulty,url,mapsTo,warning){
+ return {name,category:cat,use,license,vram,difficulty,url,mapsTo,warning:warning||'',
+  integration:'用戶自己安裝，本平台連接佢嘅服務或匯出交接包；唔捆綁程式碼入網站。'};}
+const OPEN_SOURCE_RESOURCES=[
+ oss('ComfyUI','引擎','節點式生圖／影片引擎，本平台傻瓜模式背後就係連佢','GPL-3.0','6GB+（視乎模型）','傻瓜（用本平台）／進階（自己砌節點）','https://github.com/comfyanonymous/ComfyUI','ComfyUI 中心、關鍵幀、重拍','GPL：只連接用戶自己安裝，唔抄碼入站'),
+ oss('Wan2.1 / Wan2.2','引擎','圖生影片／文生影片，開源影片主力','Apache-2.0','12GB+（量化版較低）','進階','https://github.com/Wan-Video/Wan2.2','圖生影片、逐鏡交接包','模型檔大；授權以模型頁為準'),
+ oss('LTX-Video','引擎','快速影片生成，較輕量','Apache-2.0','8GB+','進階','https://github.com/Lightricks/LTX-Video','圖生影片後備路線',''),
+ oss('CogVideoX','引擎','文生影片研究模型','Apache-2.0','12GB+','進階','https://github.com/THUDM/CogVideo','影片交接包',''),
+ oss('AnimateDiff','引擎','令 SD 圖動起嚟、插幀動畫','Apache-2.0','8GB+','進階','https://github.com/guoyww/AnimateDiff','動畫插幀、補幀',''),
+ oss('Open-Sora','引擎','開源文生影片訓練／推理','Apache-2.0','24GB+（推理視乎版本）','進階','https://github.com/hpcaitech/Open-Sora','影片路線參考','硬件要求高，一般用戶唔建議'),
+ oss('StoryDiffusion','一致性','長序列角色一致，啱多集故事','Apache-2.0','12GB+','進階','https://github.com/HVision-NKU/StoryDiffusion','一致性守門、多集角色鎖定',''),
+ oss('InstantID','一致性','一張相鎖臉，角色唔變樣','Apache-2.0','8GB+','進階','https://github.com/InstantID/InstantID','角色錨點、黃金參考集','唔好用未授權真人相；兒童相片唔好公開'),
+ oss('IP-Adapter','一致性','用參考圖鎖角色／畫風','以原項目為準','8GB+','傻瓜（經 ComfyUI 配方）','https://github.com/tencent-ailab/IP-Adapter','角色一致生圖配方',''),
+ oss('ControlNet','一致性','姿勢／構圖控制（OpenPose 等）','Apache-2.0','8GB+','傻瓜（經 ComfyUI 配方）','https://github.com/lllyasviel/ControlNet','指定動作姿勢配方',''),
+ oss('WanGP','低 VRAM','低顯示記憶體跑 Wan 等影片模型','以原項目為準','約 6–8GB 可試（視乎量化）','進階','https://github.com/deepbeepmeep/WanGP','冇大卡用戶影片路線',''),
+ oss('ComfyUI-WanVideoWrapper','低 VRAM','ComfyUI 入面跑 Wan，慳記憶體選項多','Apache-2.0','約 8GB+（視乎量化）','進階','https://github.com/kijai/ComfyUI-WanVideoWrapper','ComfyUI 圖生影片',''),
+ oss('ComfyUI-LTXVideo','低 VRAM','ComfyUI 入面跑 LTX-Video','以原項目為準','8GB+','進階','https://github.com/Lightricks/ComfyUI-LTXVideo','ComfyUI 快速影片',''),
+ oss('FFmpeg','工具','剪接、合成、轉格式、燒字幕','LGPL／GPL（視乎編譯）','CPU 即可','傻瓜（交接指令）／進階','https://ffmpeg.org','輸出、字幕燒入、合成','唔捆綁入站；用戶自己安裝'),
+ oss('Whisper','工具','語音轉文字、字幕時間軸','MIT','CPU 可行／GPU 更快','進階','https://github.com/openai/whisper','多語字幕、配音 QC',''),
+ oss('manga-image-translator','工具','漫畫翻譯同排版','GPL-3.0','6GB+／CPU 慢','進階','https://github.com/zyddnys/manga-image-translator','漫畫版多語輸出參考','GPL：只連接／交接，唔抄碼入站'),
+ oss('edge-tts','工具','免費 TTS 聲線交接','以原項目為準（查）','CPU 即可','進階','https://github.com/rany2/edge-tts','多語配音交接','服務條款同商用要查清'),
+ oss('ToonCrafter','授權警示','插幀動畫效果好，但 checkpoint 非商業','⚠️ checkpoint 非商業','12GB+','進階','https://github.com/Doubiiu/ToonCrafter','只作研究參考','⚠️ 非商業授權，唔好用嚟賣錢／商用發布'),
+ oss('HunyuanVideo','授權警示','騰訊影片模型，效果強','⚠️ 授權條款要查','24GB+','進階','https://github.com/Tencent/HunyuanVideo','只作參考','⚠️ 用前逐條查授權同地區限制'),
+ oss('FLUX.1 dev','授權警示','生圖質素高','⚠️ dev 版非商業授權要查','12GB+（量化較低）','進階','https://github.com/black-forest-labs/flux','生圖參考','⚠️ dev 非商業；schnell 等版本授權唔同，逐個查'),
+ oss('AGPL 項目（一般原則）','授權警示','網絡服務都要開源嘅強 copyleft','⚠️ AGPL','—','—','https://www.gnu.org/licenses/agpl-3.0.html','全站原則','⚠️ 唔好抄 AGPL 碼入站；只可連接用戶自己安裝或借鑑模式')
+];
+function ossByCategory(cat){return OPEN_SOURCE_RESOURCES.filter(r=>r.category===cat);}
+function ossWarnings(){return OPEN_SOURCE_RESOURCES.filter(r=>r.warning);}
+
+/* ---------- 零基礎優先：完全唔識嘅人係預設用戶 ---------- */
+const PLAIN_TERMS=[['API Key','AI 通行證'],['API','AI 連接'],['節點圖','（系統自動處理）'],
+ ['節點','功能組件'],['CFG','（系統自動調）'],['sampler','（系統自動調）'],
+ ['seed','畫面編號'],['LoRA','畫風配方'],['IP-Adapter','參考圖鎖樣'],
+ ['ControlNet','姿勢控制'],['checkpoint','主模型'],['VRAM','顯示記憶體'],
+ ['workflow','配方'],['prompt','俾 AI 嘅描述'],['token','用量單位']];
+function plainify(text,pro){
+ let s=String(text==null?'':text); if(pro)return s;
+ for(const [jargon,plain] of PLAIN_TERMS)s=s.split(jargon).join(plain);
+ return s;}
+function recommendChoice(stepKey,draft){
+ draft=draft||{};
+ const R={
+  kind:{value:'single',reason:'第一次做，單集最易完成；熟咗先做多集系列。'},
+  audience:{value:'adult',reason:'成年人模式功能完整；俾小朋友或長者睇先改。'},
+  purpose:{value:'story',reason:'故事／繪本節奏溫暖，最易講好一個故事。'},
+  mood:{value:'warm',reason:'溫暖治癒最百搭，唔易出錯。'},
+  voiceLang:{value:'yue',reason:'廣東話係預設，香港觀眾最親切。'},
+  subtitle:{value:'zh-Hant',reason:'繁體中文字幕，香港觀眾睇得明。'},
+  music:{value:'local',reason:'本機簡單配樂免費即時，唔使搵版權音樂。'},
+  route:{value:'local-first',reason:'先免費本機樣片，確認先花錢，唔驚浪費。'},
+  duration:{value:30,reason:'30 秒約 6 鏡，第一次做啱啱好。'},
+  format:{value:'16:9',reason:'橫版啱 YouTube 同電視；手機直版先揀 9:16。'},
+  style:{value:'picture-book',reason:'繪本風溫暖易明，角色唔易變樣。'},
+  bgSetting:{value:'modern-hk',reason:'現代香港最貼地，觀眾易代入。'},
+  bgFeeling:{value:'warm',reason:'溫暖感動最百搭。'},
+  bgEnding:{value:'happy',reason:'圓滿結局觀眾最滿足；多集先揀每集懸念。'}
+ };
+ return R[stepKey]||{value:null,reason:'系統會用最穩陣嘅預設，你之後隨時改得。'};}
+function plainError(err){
+ const m=String(err&&err.message?err.message:err||'');
+ if(/fetch|network|連唔到|ECONNREFUSED/i.test(m))
+  return {plain:'連唔到嗰個服務，可能未開或者網絡問題。唔使驚，你嘅作品仲喺度。',next:'檢查後再試，或者用免費本機路線繼續'};
+ if(/401|403|key|auth/i.test(m))
+  return {plain:'AI 通行證可能填錯或者過期。',next:'去通行證中心檢查，或者轉免費路線'};
+ if(/429|quota|rate/i.test(m))
+  return {plain:'今日免費額度用完喇，唔係你做錯。',next:'等陣再試，或者轉本機路線繼續'};
+ if(/memory|VRAM/i.test(m))
+  return {plain:'部機頂唔順咁大嘅畫面。',next:'一鍵降尺寸再試'};
+ return {plain:'出咗少少問題，唔係你做錯，你嘅作品仲喺度。',next:'撳返轉頭再試，或者用範例繼續'};}
+const NOVICE_CHECKLIST=[
+ '開站見到大掣「60 秒試做」，唔使睇說明',
+ '跟住撳三下出到樣片（範例故事→確認→播放）',
+ '自己做：一次一問，每步有範例一撳套用，唔識揀撳「幫我揀推薦」',
+ '講故事可以用語音輸入，唔使打字',
+ '進度白話：第幾步共幾步，隨時返轉頭',
+ '刪錯有回收站，唔驚撳錯',
+ '錯誤講人話俾下一步，唔彈英文錯誤碼',
+ '花錢步驟大字警告，免費路線永遠有路行',
+ '全程唔使識任何術語（一般模式零術語）'];
+function moveToTrash(projects,trash,id){
+ const p=(projects||[]).find(x=>x.id===id);
+ return {projects:(projects||[]).filter(x=>x.id!==id),
+  trash:p?[{...p,deletedAt:Date.now()},...(trash||[])]:[...(trash||[])]};}
+function restoreFromTrash(projects,trash,id){
+ const p=(trash||[]).find(x=>x.id===id);
+ const rest=p?{...p}:null; if(rest)delete rest.deletedAt;
+ return {projects:rest?[rest,...(projects||[])]:[...(projects||[])],
+  trash:(trash||[]).filter(x=>x.id!==id)};}
+/* Higgsfield 借鑑：運鏡預設卡庫（借鑑模式唔抄系統，唔學積分過期） */
+function cam(id,zh,icon,use,en){return {id,zh,icon,use,promptEn:en};}
+const CAMERA_PRESETS=[
+ cam('dolly-in','慢慢推近','🎥','感人／重要一句對白','slow dolly push-in'),
+ cam('dolly-out','慢慢拉遠','🌅','結尾／孤獨感','slow dolly pull-out'),
+ cam('orbit','環繞主角','🔄','英雄登場／展示角色','orbit around subject'),
+ cam('crash-zoom','急推特寫','💥','驚訝／笑點','crash zoom in'),
+ cam('fpv','FPV 穿梭','🚀','飛翔／追逐','FPV drone fly-through'),
+ cam('bullet-time','子彈時間','⏸️','動作定格一刻','bullet time freeze orbit'),
+ cam('crane-up','升起俯瞰','🏗️','大場面開場','crane up reveal'),
+ cam('crane-down','降落貼近','🛬','由全景入故事','crane down to subject'),
+ cam('handheld','手持紀錄片','📹','真實／緊張','handheld documentary shake'),
+ cam('tracking','跟住行','🚶','主角行路','tracking shot following subject'),
+ cam('pan-left','向左掃','⬅️','介紹環境','pan left'),
+ cam('pan-right','向右掃','➡️','介紹環境','pan right'),
+ cam('tilt-up','由下掃上','⬆️','高大建築／仰望','tilt up'),
+ cam('tilt-down','由上掃下','⬇️','揭曉地面物件','tilt down'),
+ cam('static','固定唔郁','🧱','對白／冷笑話','static locked-off shot'),
+ cam('whip-pan','快速橫掃轉場','💨','轉場／喜劇','whip pan transition'),
+ cam('zoom-slow','慢慢放大','🔍','懸念加深','slow zoom in'),
+ cam('zoom-out','慢慢縮細','🔭','抽離／結局','slow zoom out'),
+ cam('arc','半圓弧移動','🌙','浪漫／對峙','arc shot'),
+ cam('truck','橫移跟拍','↔️','並排走路','trucking lateral move'),
+ cam('pedestal','垂直升降','🛗','揭示全貌','pedestal up'),
+ cam('dutch','傾斜鏡頭','📐','不安／混亂','dutch angle tilt'),
+ cam('over-shoulder','過肩鏡頭','👥','兩人對話','over-the-shoulder shot'),
+ cam('pov','主角視角','👀','代入感','first-person POV'),
+ cam('aerial','高空航拍','🦅','城市／大自然','aerial drone shot'),
+ cam('low-angle','低角度仰拍','🦸','主角威風','low angle hero shot'),
+ cam('high-angle','高角度俯拍','🐜','主角渺小','high angle shot'),
+ cam('rack-focus','焦點轉移','🎯','由物件轉去人物','rack focus shift'),
+ cam('spin','旋轉鏡頭','🌀','暈眩／魔法','spinning camera'),
+ cam('push-through','穿過物件','🚪','穿門／入夢境','push through doorway'),
+ cam('snorricam','綁身跟隨','🎒','主角表情特寫移動','snorricam body-mounted'),
+ cam('steadicam','穩定跟隨','🎬','長鏡頭行走','steadicam follow')
+];
+const CAMERA_BODY_PRESETS=[
+ {id:'modern',zh:'現代清晰',use:'一般短片最穩陣',promptEn:'modern digital cinema look, clean and sharp'},
+ {id:'film35',zh:'35mm 菲林',use:'電影感／懷舊',promptEn:'35mm film grain, cinematic halation'},
+ {id:'film8',zh:'8mm 家用菲林',use:'回憶／家庭紀念',promptEn:'8mm home movie, warm grain, light leaks'},
+ {id:'dv',zh:'DV 錄影帶',use:'千禧年代／紀錄片',promptEn:'DV camcorder look, interlaced video texture'}
+];
+function applyCameraPreset(scene,presetId,bodyId){
+ const pr=CAMERA_PRESETS.find(x=>x.id===presetId)||CAMERA_PRESETS[0];
+ const body=CAMERA_BODY_PRESETS.find(x=>x.id===bodyId)||CAMERA_BODY_PRESETS[0];
+ return {...scene,camera:pr.zh,cameraEn:pr.promptEn+', '+body.promptEn,
+  cameraPreset:pr.id,cameraBody:body.id};}
+/* 角色身份卡：多角度參考整理成身份包（借鑑 Soul ID 概念，唔抄系統） */
+function identityCard(character){
+ const c=character||{};
+ const anchors=typeof characterAnchors==='function'?characterAnchors(c):[];
+ const refs=[];
+ if(c.refImage)refs.push('正面參考圖');
+ if(c.turnaroundRef)refs.push('三視圖');
+ if(c.expressionRef)refs.push('表情表');
+ if(c.poseRef)refs.push('姿勢表');
+ return {name:c.name||'未命名角色',anchors,refs,
+  packText:'角色身份卡：'+(c.name||'')+'｜不可變錨點：'+anchors.join('、')+
+   '｜參考圖：'+(refs.length?refs.join('、'):'未有（去角色設計加）')+
+   '｜逐鏡自動帶入，唔使逐鏡重填。',
+  ready:anchors.length>=3&&refs.length>=1};}
+
+/* ---------- 逐步引導精靈：一步一步引導用家使用 ---------- */
+const GUIDE_STEPS=[
+ {id:'idea',zh:'講故事想法',tab:'script',now:'講一句你想講嘅故事',why:'有咗想法，系統先幫你寫劇本',press:'喺首頁打一句，或者撳範例故事',example:'一隻怕水嘅小鴨學游水'},
+ {id:'format',zh:'揀時長格式風格',tab:'script',now:'揀片長、橫直版同畫風',why:'決定有幾多鏡、邊度播最啱',press:'唔識揀撳「幫我揀推薦」',example:'30 秒、橫版、繪本風'},
+ {id:'character',zh:'定角色',tab:'character',now:'定主角個樣同性格',why:'定好先唔會逐鏡變樣',press:'填名稱同不可變特徵，或者套用範例角色',example:'小晴：短黑髮＋黃色外套'},
+ {id:'script',zh:'劇本',tab:'script',now:'睇劇本，改到啱心水',why:'劇本係成條片嘅骨',press:'逐場睇，唔啱就改或者用改寫中心',example:'範例劇本可直接改'},
+ {id:'board',zh:'分鏡',tab:'board',now:'睇每一鏡點拍',why:'分鏡決定畫面同節奏',press:'撳運鏡預設卡一撳套用',example:'環繞主角＋35mm 菲林'},
+ {id:'frames',zh:'關鍵幀',tab:'frames',now:'出每一鏡嘅代表畫面',why:'先睇畫面啱唔啱，先出影片慳錢',press:'撳生成關鍵幀，免費本機先試',example:'範例關鍵幀即時生成'},
+ {id:'animatic',zh:'樣片',tab:'animate',now:'播放樣片睇節奏',why:'樣片免費，確認先出高清',press:'撳播放，唔啱返上一步改',example:'60 秒試做就係呢步'},
+ {id:'voice',zh:'配音字幕',tab:'voice',now:'加廣東話配音同字幕',why:'有聲有字，觀眾先投入',press:'揀聲線逐句試聽',example:'廣東話預設聲線'},
+ {id:'export',zh:'輸出',tab:'export',now:'匯出影片同發布包',why:'完成！拎去分享',press:'揀平台撳匯出，唔自動上載',example:'YouTube 發布包範例'}
+];
+function guideProgress(project){
+ const p=project||{}; const scenes=p.scenes||[];
+ const done={
+  idea:!!(p.idea&&p.idea.trim()),format:!!(p.duration&&p.ratio&&p.style),
+  character:!!((p.characters||[]).length&&(p.characters[0].name)),
+  script:scenes.length>0,board:scenes.length>0&&scenes.some(s=>s.camera),
+  frames:scenes.some(s=>s.frame),animatic:!!p.animaticPlayed,
+  voice:!!(p.voiceDone||scenes.some(s=>s.dialogue||s.narration)),
+  export:!!p.exported};
+ const steps=GUIDE_STEPS.map((g,i)=>({...g,index:i,done:!!done[g.id]}));
+ const current=steps.find(s=>!s.done)||steps[steps.length-1];
+ return {steps,current,doneCount:steps.filter(s=>s.done).length,total:steps.length,
+  plain:'去到第 '+(current.index+1)+' 步，共 '+steps.length+' 步：'+current.zh};}
+const SPECIAL_GUIDES={
+ 'free-key':{zh:'申請免費 AI 通行證',steps:['揀免費唔綁卡供應商（Groq／Cloudflare／OpenRouter）','去官網註冊帳戶','建立通行證並複製','返嚟貼上（只存你部裝置）','撳測試連線，成功就用得']},
+ 'local-agent':{zh:'連接本地 Agent',steps:['安裝 Ollama 或 LM Studio','下載一個細模型','開啟服務','返嚟填位址（預設已填好）','撳測試連線']},
+ 'comfyui':{zh:'連接 ComfyUI',steps:['下載安裝助手腳本，自己撳一次','等 ComfyUI 開好','返嚟撳一鍵體檢','跟白話清單補缺嘅嘢','撳預設配方卡生成']},
+ 'novel-series':{zh:'小說分集',steps:['貼上或匯入小說（只存裝置）','睇系統建議分多少集連理由','揀集數大卡或自訂','睇分集表，可合併拆分','逐集開製作']},
+ 'rewrite':{zh:'改寫劇本',steps:['揀改寫模式','勾選要鎖定唔准改嘅段落','撳改寫，逐段對照','逐段接受或拒絕','唔啱可回復舊版本']},
+ 'languages':{zh:'多語輸出',steps:['揀要邊啲語言版','逐句對照主版檢查','逐版試聽配音','匯出字幕同發布包','打勾語言 QC 先標完成']}
+};
+const NOVICE_MISSIONS=[
+ {id:'animatic',zh:'出到第一條樣片',hint:'撳 60 秒試做，跟住撳三下'},
+ {id:'character',zh:'定好一個角色',hint:'去角色設計填名稱同特徵'},
+ {id:'export',zh:'匯出一次作品',hint:'去輸出頁撳匯出，唔會自動上載'}];
+function missionProgress(project){
+ const g=guideProgress(project);
+ const done={animatic:g.steps[6].done||g.steps[5].done,character:g.steps[2].done,export:g.steps[8].done};
+ return NOVICE_MISSIONS.map(m=>({...m,done:!!done[m.id],
+  encouragement:done[m.id]?'做得好！完成咗 ✓':'慢慢嚟，唔排名唔扣分'}));}
+/* 引導主動問集數：大卡選項＋製作量估算 */
+function episodeCountOptions(episodeDuration){
+ const dur=Number(episodeDuration)||60;
+ const shotsPerEp=Math.max(3,Math.round(dur/5));
+ return [3,6,12,24].map(n=>({count:n,
+  zh:n===3?'3 集短篇':n===6?'6 集':n===12?'12 集一季':'24 集長篇',
+  fit:n===3?'短故事、第一次試做':n===6?'中篇故事':n===12?'一季連續劇':'長篇小說改編',
+  totalMinutes:Math.round(n*dur/60*10)/10,totalShots:n*shotsPerEp,
+  effort:n<=3?'約一個下午':n<=6?'約幾日業餘時間':n<=12?'約幾星期業餘時間':'長期連載，逐集慢慢做'}))
+  .concat([{count:0,zh:'唔知，幫我建議',fit:'系統按原文長度建議',totalMinutes:null,totalShots:null,effort:'之後隨時加減集數'}]);}
+function suggestEpisodeCountWithReason(sourceText,episodeDuration){
+ const sug=suggestEpisodes(sourceText,episodeDuration);
+ return {...sug,reason:sug.totalChars
+  ?'原文約 '+sug.totalChars+' 字，每集約 '+sug.charsPerEpisode+' 字（'+(episodeDuration||60)+' 秒），所以建議約 '+sug.suggested+' 集；你可以改，之後加減集數系統自動重排。'
+  :'未有原文，先用 3 集短篇試做，之後隨時加集。'};}
+function resizeEpisodes(episodes,targetCount){
+ const eps=JSON.parse(JSON.stringify(episodes||[]));
+ const n=Math.max(1,Math.min(200,Number(targetCount)||eps.length||1));
+ let removed=[];
+ if(eps.length>n){removed=eps.splice(n);}
+ while(eps.length<n){const i=eps.length+1;
+  eps.push({id:'ep'+Date.now()+'-'+i,index:i,title:'第 '+i+' 集',synopsis:'',hook:'',
+   cliffhanger:'',recap:'',nextPreview:'',estShots:12,estDuration:60,status:'todo',
+   sourceRange:'',sourceText:'',scenes:[]});}
+ eps.forEach((e,i)=>e.index=i+1);
+ return {episodes:eps,removed:removed.length,
+  plain:removed.length?'已減至 '+n+' 集（移除 '+removed.length+' 集，分集表已重排，唔使重做）'
+   :'已調整至 '+n+' 集，分集表已重排，唔使重做'};}
+
+/* ---------- 平台決定畫面尺寸：唔使用戶識比例術語 ---------- */
+function plat(id,zh,icon,ratio,w,h,safe,sub,cover,hint){
+ return {id,zh,icon,ratio,width:w,height:h,safe,subtitleSize:sub,coverSize:cover,durationHint:hint};}
+const PLATFORM_PRESETS=[
+ plat('youtube','YouTube 長片','▶️','16:9',1920,1080,{top:5,bottom:8,left:5,right:5},'標準','1280×720','長片不限；開頭 5 秒要吸引'),
+ plat('shorts','YouTube Shorts','📱','9:16',1080,1920,{top:12,bottom:22,left:6,right:14},'大字','1080×1920','60 秒內（平台上限以官網為準）'),
+ plat('reels','Instagram Reels','📸','9:16',1080,1920,{top:12,bottom:22,left:6,right:14},'大字','1080×1920','90 秒內較易睇完'),
+ plat('tiktok','TikTok','🎵','9:16',1080,1920,{top:12,bottom:22,left:6,right:14},'大字','1080×1920','頭 3 秒定生死'),
+ plat('xiaohongshu','小紅書','📕','3:4',1080,1440,{top:8,bottom:16,left:6,right:6},'大字','1080×1440（3:4）或 1080×1920（9:16）','封面標題要大字清楚'),
+ plat('bilibili','Bilibili','📺','16:9',1920,1080,{top:5,bottom:8,left:5,right:5},'標準','1146×717','中長片都得'),
+ plat('facebook','Facebook','👍','4:5',1080,1350,{top:8,bottom:14,left:6,right:6},'大字','1080×1350（4:5）或 1080×1080（1:1）','靜音都睇得明，字幕要大'),
+ plat('whatsapp','WhatsApp 分享','💬','9:16',720,1280,{top:8,bottom:14,left:6,right:6},'大字','720×1280 細檔','檔案細啲，傳得快'),
+ plat('classroom','課室／教會投影','⛪','16:9',1920,1080,{top:6,bottom:10,left:6,right:6},'特大字幕','1920×1080','後排都睇到，字幕特大'),
+ plat('unknown','唔知，幫我揀','🤖','9:16',1080,1920,{top:12,bottom:22,left:6,right:14},'大字','雙版封面','預設直版＋橫版雙版，邊度都放得')
+];
+function platformPlan(selected){
+ let ids=(selected||[]).filter(id=>PLATFORM_PRESETS.some(p=>p.id===id));
+ if(!ids.length||ids.includes('unknown'))ids=['shorts','youtube'];
+ const chosen=ids.map(id=>PLATFORM_PRESETS.find(p=>p.id===id));
+ const versions=[]; const seen=new Set();
+ for(const p of chosen){ if(seen.has(p.ratio))continue; seen.add(p.ratio);
+  versions.push({ratio:p.ratio,width:p.width,height:p.height,
+   platforms:chosen.filter(x=>x.ratio===p.ratio).map(x=>x.zh),
+   safe:p.safe,subtitleSize:p.subtitleSize,coverSize:p.coverSize});}
+ const primary=chosen[0];
+ return {selected:ids,primaryRatio:primary.ratio,versions,
+  subtitleSize:chosen.some(p=>p.subtitleSize==='特大字幕')?'特大字幕':'大字',
+  durationHints:chosen.map(p=>p.zh+'：'+p.durationHint),
+  plain:'已按平台定好尺寸：'+versions.map(v=>v.ratio+'（'+v.width+'×'+v.height+'，'+v.platforms.join('／')+'）').join('；')+
+   '。字幕用'+(chosen.some(p=>p.subtitleSize==='特大字幕')?'特大字':'大字')+'，重要畫面唔好貼邊，避開平台按鈕位。'};}
+function safeMarginAdvice(scene,plan){
+ const s=scene||{}; const v=(plan&&plan.versions&&plan.versions[0])||{safe:{top:10,bottom:20}};
+ const tips=[];
+ if(/特寫|近景/.test(s.shotSize||''))tips.push('近景／特寫：臉唔好貼上下邊，預留安全邊距');
+ if(s.dialogue||s.narration)tips.push('有對白：字幕唔好放最底 '+v.safe.bottom+'%（平台按鈕位）');
+ tips.push('重要物件放畫面中間安全區（上下各留 '+v.safe.top+'%／'+v.safe.bottom+'%）');
+ return tips;}
+/* Higgsfield 借鑑深化：運鏡疊加、槽位輸入、範本重製、成本貼掣 */
+const CAMERA_PRESETS_EXTRA=[
+ ['dolly-zoom','背景拉伸','🌀','眩暈／震撼','dolly zoom vertigo effect'],
+ ['tilt-shift','微縮模型感','🏘️','城市變玩具','tilt-shift miniature effect'],
+ ['speed-ramp','快慢變速','⏩','動作高潮','speed ramp slow motion'],
+ ['freeze','定格一刻','🧊','重要瞬間','freeze frame moment'],
+ ['match-cut','形狀轉場','🔗','兩場景呼應','match cut transition'],
+ ['through-mirror','穿鏡','🪞','夢境／回憶','through mirror transition'],
+ ['underwater','水底視角','🌊','水下世界','underwater camera'],
+ ['top-down','正上方俯拍','🍽️','桌面／地圖','top-down overhead shot'],
+ ['worm-eye','蟲眼仰拍','🐛','巨大感','worm eye view'],
+ ['long-lens','長焦壓縮','🔭','人群／街道','long lens compression'],
+ ['wide-distort','廣角誇張','🐡','搞笑近臉','wide angle distortion close-up'],
+ ['orbit-fast','快速環繞','🎠','熱血登場','fast 360 orbit'],
+ ['push-face','推入面部','😮','情緒爆發','push into face close-up'],
+ ['pull-reveal','拉開揭曉','🎁','原來咁大場面','pull back reveal'],
+ ['follow-behind','背後跟隨','🎒','出發旅程','follow from behind'],
+ ['side-track','側面跟拍','🏃','跑步並排','side tracking run'],
+ ['crane-orbit','升起環繞','🚁','史詩結尾','crane orbit rise'],
+ ['shake-impact','撞擊震動','💥','打鬥／地震','impact camera shake'],
+ ['slow-pan','慢掃風景','🏞️','治癒風景','slow panoramic sweep'],
+ ['zoom-punch','拳擊式急推','🥊','笑點／驚嚇','punch-in zoom']
+].map(x=>cam(x[0],x[1],x[2],x[3],x[4]));
+CAMERA_PRESETS.push(...CAMERA_PRESETS_EXTRA);
+function applyCameraStack(scene,presetIds,bodyId){
+ const ids=(presetIds||[]).slice(0,4);
+ if(!ids.length)return applyCameraPreset(scene,'static',bodyId);
+ const prs=ids.map(id=>CAMERA_PRESETS.find(x=>x.id===id)).filter(Boolean);
+ const body=CAMERA_BODY_PRESETS.find(x=>x.id===bodyId)||CAMERA_BODY_PRESETS[0];
+ return {...scene,camera:prs.map(p=>p.zh).join(' → '),
+  cameraEn:prs.map((p,i)=>'step '+(i+1)+': '+p.promptEn).join(', ')+', '+body.promptEn,
+  cameraPreset:prs[0].id,cameraStack:prs.map(p=>p.id),cameraBody:body.id};}
+function buildSlotPrompt(slots){
+ slots=slots||{};
+ const parts=[];
+ if(slots.character)parts.push('角色：'+slots.character);
+ if(slots.scene)parts.push('場景：'+slots.scene);
+ if(slots.prop)parts.push('道具：'+slots.prop);
+ if(slots.action)parts.push('動作：'+slots.action);
+ if(slots.mood)parts.push('氣氛：'+slots.mood);
+ return {zh:parts.join('；'),en:[slots.character,slots.scene,slots.prop,slots.action,slots.mood]
+   .filter(Boolean).join(', '),
+  plain:parts.length?'已砌好描述，唔使寫長文。':'填任何一格都得，唔使填晒。'};}
+function remakeTemplate(template,replacements){
+ const t=JSON.parse(JSON.stringify(template||{})); const r=replacements||{};
+ if(r.title)t.title=r.title;
+ if(r.idea)t.idea=r.idea;
+ if(r.character&&t.characters&&t.characters[0])
+  t.characters[0]={...t.characters[0],name:r.character};
+ if(r.scene&&t.assets){const sc=t.assets.find(a=>a.type==='scene');
+  if(sc)sc.name=r.scene;}
+ t.sample=false; t.remadeFrom=(template&&template.title)||'範本';
+ return t;}
+function costButtonLabel(route){
+ if(route==='paid')return '生成（⚠️ 會用你自己帳戶嘅錢，先睇成本估算）';
+ if(route==='free-cloud')return '生成（免費額度，唔綁卡）';
+ return '生成（本機免費，唔使錢）';}
+
+/* ---------- 故事背景創意訪談 ---------- */
+const STORY_BG_QUESTIONS=[
+ {key:'setting',zh:'故事發生喺邊度／咩年代／咩世界？',type:'choice',options:[
+  ['modern-hk','🏙 現代香港','街坊、茶餐廳、港鐵'],['ancient','🏯 古代','武俠、宮廷、鄉村'],
+  ['future','🚀 未來','科技、太空、機械人'],['fantasy','🧙 奇幻世界','魔法、精靈、冒險'],
+  ['school','🎒 校園','同學、老師、成長'],['work','💼 職場','同事、夢想、奮鬥'],
+  ['bible','📖 聖經時代','跟經文背景，唔亂加'],['other','✍️ 其他／自己寫','下面填'] ]},
+ {key:'protagonist',zh:'主角係邊個？佢最想要咩？',type:'text',
+  examples:['小晴想幫婆婆完成心願','怕水小鴨想學識游水','少年想贏一次球賽']},
+ {key:'obstacle',zh:'佢遇到咩困難／邊個係對手？',type:'text',
+  examples:['驚水又怕俾人笑','時間唔夠，燈塔就快熄','對手好強，自己冇信心']},
+ {key:'helper',zh:'邊個幫佢？（朋友／家人／導師）',type:'text',
+  examples:['好朋友陪佢練習','婆婆一句說話點醒佢','教練教佢唔好放棄']},
+ {key:'feeling',zh:'想觀眾睇完有咩感受？',type:'choice',options:[
+  ['warm','☀️ 溫暖感動',''],['hope','🌱 有希望',''],['funny','😄 開心笑',''],
+  ['brave','💪 勇敢面對',''],['think','🤔 反思人生',''],['excited','⚡ 熱血興奮',''] ]},
+ {key:'ending',zh:'結局方向？',type:'choice',options:[
+  ['happy','🎉 圓滿結局',''],['twist','🔀 反轉結局',''],['open','🌅 開放結局','俾觀眾諗'],
+  ['cliffhanger','🪝 每集懸念','多集最啱']]},
+ {key:'theme',zh:'主題訊息係咩？（一句話）',type:'text',
+  examples:['勇敢係驚都行前一步','愛係陪伴','唔好睇小自己']},
+ {key:'taboo',zh:'有咩禁忌唔想出現？',type:'text',
+  examples:['唔好有暴力','唔好嚇小朋友','唔好改經文原意']}
+];
+function emptyBackground(){return {setting:'',protagonist:'',obstacle:'',helper:'',
+ feeling:'',ending:'',theme:'',taboo:''};}
+function backgroundCard(bg){
+ bg=Object.assign(emptyBackground(),bg||{});
+ const label=(key,val)=>{const q=STORY_BG_QUESTIONS.find(x=>x.key===key);
+  const o=q&&q.options&&q.options.find(x=>x[0]===val);return o?o[1].replace(/^\S+\s/,''):val;};
+ const rows=[['背景世界',label('setting',bg.setting)],['主角想要',bg.protagonist],
+  ['困難／對手',bg.obstacle],['邊個幫佢',bg.helper],['觀眾感受',label('feeling',bg.feeling)],
+  ['結局方向',label('ending',bg.ending)],['主題訊息',bg.theme],['禁忌',bg.taboo]]
+  .filter(r=>r[1]);
+ return {rows,text:rows.map(r=>r[0]+'：'+r[1]).join('\n'),
+  plain:rows.length?'故事背景卡已整理，之後劇本／角色／場景會自動沿用。':'未填背景都得，之後隨時補。'};}
+function extractStoryBackground(text){
+ const s=String(text||''); const bg=emptyBackground();
+ const has=re=>re.test(s);
+ if(has(/聖經|耶穌|摩西|以色列|伯利恆|耶路撒冷/))bg.setting='bible';
+ else if(has(/太空|未來|機械人|星球|宇宙飛船/))bg.setting='future';
+ else if(has(/魔法|精靈|巫師|龍|奇幻|王國/))bg.setting='fantasy';
+ else if(has(/古代|武俠|江湖|皇帝|宮廷|唐朝|宋朝/))bg.setting='ancient';
+ else if(has(/學校|校園|同學|老師|課室/))bg.setting='school';
+ else if(has(/公司|職場|同事|老闆|辦公室/))bg.setting='work';
+ else if(has(/香港|茶餐廳|港鐵|街坊|屋邨|天星小輪/))bg.setting='modern-hk';
+ const sentences=s.split(/[。！？\n]/).map(x=>x.trim()).filter(x=>x.length>3);
+ const find=re=>{const hit=sentences.find(x=>re.test(x));return hit?hit.slice(0,80):'';};
+ bg.protagonist=find(/想|希望|夢想|目標|要搵|要救|學識/);
+ bg.obstacle=find(/但係|但是|困難|驚|怕|對手|阻止|唔夠|失敗|危險/);
+ bg.helper=find(/朋友|婆婆|爺爺|媽媽|爸爸|老師|教練|陪|幫手|幫助/);
+ bg.theme=find(/勇敢|愛|希望|唔好放棄|堅持|原諒|信心/);
+ if(has(/反轉|原來|竟然/))bg.ending='twist';
+ else if(has(/下一集|未完|懸念/))bg.ending='cliffhanger';
+ else if(has(/最後|終於|成功|完成/))bg.ending='happy';
+ if(has(/感動|溫暖|眼淚/))bg.feeling='warm';
+ else if(has(/搞笑|大笑|笑到/))bg.feeling='funny';
+ else if(has(/勇敢|唔放棄/))bg.feeling='brave';
+ return {background:bg,found:Object.values(bg).filter(Boolean).length,
+  plain:'已由你嘅故事／小說自動抽取背景資料，請確認啱唔啱，唔啱就改；唔使逐條答。'};}
+function applyBackgroundToBible(bible,bg){
+ const card=backgroundCard(bg); const b={...(bible||{})};
+ if(card.text)b.world=(b.world?b.world+'\n':'')+card.text;
+ return b;}
+
+return {VERSION,adVisible,STORY_BG_QUESTIONS,emptyBackground,backgroundCard,extractStoryBackground,applyBackgroundToBible,PLATFORM_PRESETS,platformPlan,safeMarginAdvice,applyCameraStack,buildSlotPrompt,remakeTemplate,costButtonLabel,GUIDE_STEPS,guideProgress,SPECIAL_GUIDES,NOVICE_MISSIONS,missionProgress,episodeCountOptions,suggestEpisodeCountWithReason,resizeEpisodes,PLAIN_TERMS,plainify,recommendChoice,plainError,NOVICE_CHECKLIST,moveToTrash,restoreFromTrash,CAMERA_PRESETS,CAMERA_BODY_PRESETS,applyCameraPreset,identityCard,OSS_CATEGORIES,OPEN_SOURCE_RESOURCES,ossByCategory,ossWarnings,COMFY_WORKFLOWS,COMFY_PRESETS,comfyPickWorkflow,comfyAutoParams,comfyTranslateError,COMFY_MODEL_FOLDERS,comfyHealthCheck,comfyInstallerScript,comfyPlainStatus,comfyCloudFallbackAdvice,comfyWorkflowTemplate,fillComfyWorkflow,comfyParamsFromProject,inspectComfyWorkflow,comfyQueueReducer,parseComfySystemStats,comfyConnectionError,defaultStyleRecipe,freezeStyleBible,styleRecipeText,characterAnchors,anchorText,checkModelSwitch,selectGoldenReferences,QC_ITEMS,scoreShotQC,fixPromptForShot,retakeQueue,consistencyDashboard,GENERATION_STRATEGY,SHOT_SIZES,CAMERA_ANGLES,FOCAL_FEELS,COMPOSITIONS,LIGHTINGS,COLOR_TONES,sceneEmotion,rhythmData,colorScript,continuityRules,storyboardSuggestions,applyStoryboardSuggestion,moveShot,CHARACTER_SPEC_FIELDS,characterSpecScore,silhouetteCheck,childSafetyCheck,characterPromptPack,consistencyChecklist,REF_MODEL_GUIDE,buildReferencePack,COST_MODELS,estimateCostRange,PUBLISH_PLATFORMS,buildPublishPack,LANG_VERSIONS,langPreset,localizeText,spokenSeconds,deriveLanguageLines,checkLanguageLines,languageCues,buildSrtFromLines,buildVttFromLines,buildBilingualSrt,exportFileName,languageQcComplete,voicesForLang,buildLocalizePrompt,parseLocalizeResponse,languagePackManifest,REWRITE_MODES,estimateScriptDuration,rewriteSegmentsLocal,rewriteSegmentLocal,checkRewriteLocks,diffSegment,applyRewriteDecisions,pushScriptVersion,restoreScriptVersion,buildRewritePrompt,parseRewriteResponse,EP_STATUS,EP_STATUS_ZH,countChars,detectChapters,suggestEpisodes,splitSentences,splitUnits,chunkByTarget,chunkByCount,makeEpisodes,planEpisodes,splitAtOffsets,moveEpisode,mergeEpisodes,splitEpisode,episodeScriptSkeleton,affectedEpisodes,continuityCheck,seriesStats,buildSeriesCsv,buildSeriesScriptPack,buildSeriesPromptPack,exportSeriesJson,STYLES,FORMATS,estimate,splitShots,generateScript,styleById,expandRefs,assetByRef,shotPrompt,buildSrt,buildCsv,fmtSrtTime,guessProvider,PROVIDERS,TEMPLATES,parseEditCommand,stripSecrets,totalSeconds,clamp};
 });

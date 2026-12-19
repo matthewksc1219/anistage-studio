@@ -10,13 +10,17 @@ let settings=Object.assign({lang:'zh-Hant',mode:'simple',font:'normal',contrast:
 const t=(k,v)=>I.t(settings.lang,k,v);
 let projects=store.get('projects',[]);
 let project=null; let view='home'; let studioTab='script'; let wizStep=0;
+let boardView='list';
+let comfyState={base:'http://localhost:8188',workflowId:'keyframe',queue:{jobs:[]},status:'',stats:null};
+let rewriteState={mode:'polish-yue',locks:{plot:true,characters:true,foreshadow:true,verbatim:true},targetDuration:60,proposals:null,decisions:{},warnings:[],estBefore:null,estAfter:null,variant:0};
 let draft=null;
-function defaultDraft(){return {id:'p'+Date.now(),title:'',idea:'',audience:'adult',purpose:'social',destination:'',duration:60,
- ratio:'16:9',resolution:'1080p',fps:24,output:'MP4',style:'anime-film',mood:'warm',voiceLang:'yue',subtitle:'zh-Hant',
+function defaultDraft(){return {id:'p'+Date.now(),kind:'single',series:null,currentEpisodeId:null,title:'',idea:'',audience:'adult',purpose:'social',destination:'',duration:60,
+ platforms:[],ratio:'16:9',resolution:'1080p',fps:24,output:'MP4',style:'anime-film',mood:'warm',voiceLang:'yue',subtitle:'zh-Hant',
  music:'local',route:'local-agent',budget:'free',privacy:'local',church:false,splitMode:'auto',
+ background:{setting:'',protagonist:'',obstacle:'',helper:'',feeling:'',ending:'',theme:'',taboo:''},
  characters:[{name:'小晴',appearance:'短黑髮、圓眼、暖色皮膚',outfit:'黃色外套、藍色長褲',personality:'好奇、善良',locked:'短黑髮＋黃色外套不可變'}],
  assets:[],scenes:[],sample:false,createdAt:new Date().toISOString()};}
-function toast(msg){const el=$('#toast');el.textContent=msg;el.hidden=false;clearTimeout(el._h);el._h=setTimeout(()=>el.hidden=true,3400);}
+function toast(msg){const el=$('#toast');el.textContent=settings.mode==='pro'?msg:C.plainify(msg);el.hidden=false;clearTimeout(el._h);el._h=setTimeout(()=>el.hidden=true,3400);}
 function saveSettings(){store.set('settings',settings);applySettings();}
 function applySettings(){
  document.documentElement.lang=settings.lang==='en'?'en':settings.lang==='zh-Hans'?'zh-Hans':'zh-Hant-HK';
@@ -30,7 +34,13 @@ function applySettings(){
  $('#navKeysBtn').style.display=kids?'none':'';
  const kb=$('#kidsBar'); kb.hidden=!kids; if(kids)kb.textContent='🧒 '+t('kidsLock');
 }
-function saveProject(){ if(!project)return; project.updatedAt=new Date().toISOString();
+function currentEpisode(){ if(!project||project.kind!=='series'||!project.series)return null;
+ return (project.series.episodes||[]).find(e=>e.id===project.currentEpisodeId)||null; }
+function syncEpisode(){ const ep=currentEpisode(); if(!ep)return;
+ ep.scenes=JSON.parse(JSON.stringify(project.scenes||[]));
+ if(ep.status==='todo'&&ep.scenes.length)ep.status='script';
+ project.series.assetNames=(project.assets||[]).map(a=>a.name); }
+function saveProject(){ if(!project)return; syncEpisode(); project.updatedAt=new Date().toISOString();
  const i=projects.findIndex(p=>p.id===project.id);
  const clean=C.stripSecrets(JSON.parse(JSON.stringify(project)));
  if(i>=0)projects[i]=clean; else projects.unshift(clean);
@@ -110,25 +120,42 @@ function renderHome(){ const el=$('#view-home');
  el.innerHTML=`
  <div class="hero"><div class="badge warm">${esc(t('tagline'))}</div>
  <h1>${t('heroTitle')}</h1><p>${t('heroBody')}</p>
- <label class="field" style="text-align:left"><span style="color:#fff">✍️ 一句話講你想做咩（prompt-first，之後問卷補齊時長／格式／風格）</span>
+ <label class="field" style="text-align:left"><span style="color:#fff">✍️ 一句話講你想做咩（之後一步步問你時長／格式／風格）</span>
  <textarea id="hPrompt" placeholder="例如：一隻怕水嘅小鴨學游水，60秒直版，兒童繪本風" style="min-height:64px"></textarea></label>
  <div class="row" role="group" aria-label="模式切換">
- ${[['wizard','🧭 引導問卷'],['short-drama','🎭 短劇'],['image','🖼 分鏡生圖'],['video','🎬 影片']].map(m=>
+ ${[['wizard','🧭 引導問卷'],['series','📚 多集系列'],['short-drama','🎭 短劇'],['image','🖼 分鏡生圖'],['video','🎬 影片']].map(m=>
   `<button class="btn small secondary" data-hmode="${m[0]}" aria-pressed="${m[0]==='wizard'}">${m[1]}</button>`).join('')}</div>
  <div class="row" style="margin-top:12px"><button class="btn warm" id="hStart">🎬 ${t('startWizard')}</button>
  <button class="btn secondary" id="hSample">▶ ${t('trySample')}</button>
  ${projects.length?`<button class="btn secondary" id="hContinue">⏩ ${t('continueProject')}</button>`:''}</div>
- <p class="small" style="margin-top:14px"><strong>${t('publicNote')}</strong><br>💻 ${t('localNote')}<br>${t('freeNote')}</p></div>
+ <p class="small" style="margin-top:14px"><strong>${esc(C.plainify(t('publicNote'),settings.mode==='pro'))}</strong><br>💻 ${esc(C.plainify(t('localNote'),settings.mode==='pro'))}<br>${esc(C.plainify(t('freeNote'),settings.mode==='pro'))}</p></div>
+
+ <div class="card"><h2>😊 第一次嚟？60 秒試做，唔使識任何嘢</h2>
+ <p class="muted">跟住撳三下就出到樣片：<strong>① 撳下面大掣 → ② 睇範例故事 → ③ 撳播放</strong>。唔使睇說明，唔使識術語，刪錯有回收站。</p>
+ <div class="row"><button class="btn warm" id="hIntro60">▶ 60 秒試做（跟住撳）</button>
+ <button class="btn secondary" id="hHelp">❓ 唔明？撳我聽白話解釋</button></div>
+ <div id="hHelpBox" class="small" aria-live="polite"></div>
+ <h3>🎯 新手三個小任務（唔排名唔扣分）</h3>
+ ${C.missionProgress(projects[0]||{}).map(m=>`<div class="why">${m.done?'✅':'⬜'} <strong>${esc(m.zh)}</strong>
+  <span class="muted small">${esc(m.hint)} · ${esc(m.encouragement)}</span></div>`).join('')}</div>
+ <div class="card"><h2>📚 ${t('seriesTitle')}</h2><p class="muted">${t('seriesNote')}</p>
+ <div class="row"><button class="btn" id="hSeries">📚 ${t('kindSeries')}</button>
+ <button class="btn secondary" id="hSampleSeries">▶ ${t('sampleSeries')}</button></div>
+ <p class="small muted">⚖️ ${t('copyrightNote')}</p></div>
  <div class="card"><h2>${t('howTitle')}</h2><div class="grid">
  ${[t('how1'),t('how2'),t('how3'),t('how4')].map(x=>`<div class="why" style="margin:0">${esc(x)}</div>`).join('')}</div>
  <p class="muted small">先樣片後成片：免費本機 animatic 確認風格／角色／節奏，先至用自己 Key 出高清，慳額度。邊步開始花錢，介面會明示，預算守門喺 Key 中心。</p></div>
  <div class="card"><h2>🧪 你嘅製作配方</h2><p class="muted">${t('templatesNote')}</p>
  <div class="choice-grid">${C.TEMPLATES.map(tp=>`<button class="choice" data-template="${tp.id}"><span class="badge">${esc(tp.cat||'配方')}</span><strong>${esc(tp.zh)}</strong><span class="muted">${esc(tp.desc)} · 一鍵套用</span></button>`).join('')}
  ${store.get('templates',[]).map((tp,i)=>`<button class="choice" data-myrecipe="${i}"><span class="badge warm">自建配方</span><strong>${esc(tp.name)}</strong><span class="muted">一鍵套用</span></button>`).join('')}
- </div><p class="muted small">自建配方：去製作間「流程圖」頁保存參數模板，呢度即刻變成配方卡，只存你部裝置。</p></div>
+ </div><p class="muted small">自建配方：去製作間「流程圖」頁保存參數模板，呢度即刻變成配方卡，只存你部裝置。</p>
+ <h3>🔁 範本重製（睇範例，一撳換角色場景）</h3>
+ <div class="two"><label class="field"><span>新主角名</span><input type="text" id="remakeChar" placeholder="例如：阿明"></label>
+ <label class="field"><span>新場景</span><input type="text" id="remakeScene" placeholder="例如：山頂小屋"></label></div>
+ <button class="btn small warm" id="hRemake">用範例重製自己版本</button></div>
  <div class="card"><h2>${t('myProjects')}</h2>
  ${projects.length?projects.map(p=>`<div class="shot"><div class="shot-head"><strong>${esc(p.title||p.idea||'未命名')}</strong>
- <span class="badge">${p.duration}${t('seconds')} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)}${p.sample?' · '+t('sampleTag'):''}</span></div>
+ <span class="badge">${p.kind==='series'?'📚 '+((p.series&&p.series.episodes)||[]).length+' '+t('episodesUnit')+' · ':''}${p.duration}${t('seconds')} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)}${p.sample?' · '+t('sampleTag'):''}</span></div>
  <p class="muted small">${esc(p.idea||'')}</p><div class="row">
  <button class="btn small" data-open="${p.id}">${t('open')}</button>
  <button class="btn small secondary" data-dup="${p.id}">${t('duplicate')}</button>
@@ -138,6 +165,11 @@ function renderHome(){ const el=$('#view-home');
  <input type="file" id="importFile" accept="application/json" class="sr"></label></div></div>
  ${projects.length&&(Date.now()-store.get('lastBackup',0)>7*24*3600*1000)?
    '<div class="why">💾 備份提醒：超過 7 日未匯出項目 JSON（不含 Key），去「輸出」頁備份一次穩陣啲。</div>':''}
+
+ ${(()=>{const tr=store.get('trash',[]);return tr.length?`<div class="card"><h2>🗑 回收站（刪錯唔驚）</h2>
+ ${tr.map(p=>`<div class="shot"><div class="shot-head"><strong>${esc(p.title||p.idea||'未命名')}</strong></div>
+ <div class="row"><button class="btn small" data-restore="${p.id}">↩️ 還原</button>
+ <button class="btn small danger" data-purge="${p.id}">永久刪除</button></div></div>`).join('')}</div>`:'';})()}
  ${adSlot()}`;
  bindAd();
  let hMode='wizard';
@@ -145,10 +177,28 @@ function renderHome(){ const el=$('#view-home');
    $$('[data-hmode]').forEach(x=>x.setAttribute('aria-pressed',x===b));});
  $('#hStart').onclick=()=>{draft=defaultDraft();
    const prompt=$('#hPrompt').value.trim(); if(prompt)draft.idea=prompt;
+   if(hMode==='series'){draft.kind='series';}
    if(hMode==='short-drama'){draft.purpose='short-drama';draft.ratio='9:16';draft.duration=60;}
    if(hMode==='image'){draft.output='分鏡包';}
    if(hMode==='video'){draft.route='local-first';}
    wizStep=prompt?3:0;nav('wizard');};
+ const hi=$('#hIntro60'); if(hi)hi.onclick=()=>{store.set('seenIntro',true);
+   project=sampleProject();saveProject();studioTab='animate';nav('studio');
+   toast('第 2 步：呢個係範例故事，撳播放就出樣片（第 3 步）');};
+ const hh=$('#hHelp'); if(hh)hh.onclick=()=>{const msg='呢個平台幫你將一句故事變成動畫。你只需要講想講咩故事，系統會一步步問你，唔識揀就撳「幫我揀推薦」。免費本機樣片唔使錢；要花錢嗰步會大字警告。';
+   $('#hHelpBox').innerHTML='<div class="why">'+esc(msg)+'</div>';readAloud(msg);};
+ $$('[data-restore]').forEach(b=>b.onclick=()=>{const r=C.restoreFromTrash(projects,store.get('trash',[]),b.dataset.restore);
+   projects=r.projects;store.set('projects',projects);store.set('trash',r.trash);render();toast('已還原，唔驚刪錯');});
+ $$('[data-purge]').forEach(b=>b.onclick=()=>{if(confirm('永久刪除？呢步冇得還原。')){
+   store.set('trash',store.get('trash',[]).filter(x=>x.id!==b.dataset.purge));render();}});
+ const hr=$('#hRemake'); if(hr)hr.onclick=()=>{
+   project=C.remakeTemplate(sampleProject(),{character:$('#remakeChar').value.trim()||undefined,
+     scene:$('#remakeScene').value.trim()||undefined,title:'重製版'});
+   saveProject();studioTab='script';nav('studio');toast('已用範本重製，角色同場景換好，慢慢改');};
+ const hs=$('#hSeries'); if(hs)hs.onclick=()=>{draft=defaultDraft();draft.kind='series';
+   const prompt=$('#hPrompt').value.trim(); if(prompt)draft.idea=prompt; wizStep=0;nav('wizard');};
+ const hss=$('#hSampleSeries'); if(hss)hss.onclick=()=>{project=sampleSeriesProject();saveProject();
+   studioTab='series';nav('studio');toast('範例系列已開啟（原創範例小說分 3 集，可隨意改）');};
  $('#hSample').onclick=()=>{project=sampleProject();saveProject();studioTab='animate';nav('studio');toast('範例項目已開啟（標明範例，可隨意改）');};
  const hc=$('#hContinue'); if(hc)hc.onclick=()=>{project=JSON.parse(JSON.stringify(projects[0]));nav('studio');};
  $$('[data-template]').forEach(b=>b.onclick=()=>{const tp=C.TEMPLATES.find(x=>x.id===b.dataset.template);
@@ -159,8 +209,10 @@ function renderHome(){ const el=$('#view-home');
  $$('[data-open]').forEach(b=>b.onclick=()=>{project=JSON.parse(JSON.stringify(projects.find(p=>p.id===b.dataset.open)));nav('studio');});
  $$('[data-dup]').forEach(b=>b.onclick=()=>{const p=JSON.parse(JSON.stringify(projects.find(x=>x.id===b.dataset.dup)));
    p.id='p'+Date.now();p.title=(p.title||'')+'（複製）';projects.unshift(p);store.set('projects',projects);render();});
- $$('[data-del]').forEach(b=>b.onclick=()=>{if(confirm(t('delete')+'？')){projects=projects.filter(p=>p.id!==b.dataset.del);
-   store.set('projects',projects);render();}});
+ $$('[data-del]').forEach(b=>b.onclick=()=>{if(confirm('放入回收站？之後可以還原，唔驚撳錯。')){
+   const r=C.moveToTrash(projects,store.get('trash',[]),b.dataset.del);
+   projects=r.projects;store.set('projects',projects);store.set('trash',r.trash);render();
+   toast('已放入回收站，可隨時還原');}});
  const imp=$('#importFile'); if(imp)imp.onchange=()=>{const f=imp.files[0];if(!f)return;
    f.text().then(txt=>{try{const p=JSON.parse(txt);p.id='p'+Date.now();project=Object.assign(defaultDraft(),C.stripSecrets(p));
      saveProject();nav('studio');toast(t('saved'));}catch(e){toast(t('error')+': JSON 格式唔啱');}});};
@@ -175,8 +227,30 @@ function sampleProject(){ const p=defaultDraft(); p.sample=true;p.title='怕水�
  p.scenes.forEach((s,i)=>{s.assetRefs=['@池塘']; if(i>=2)s.assetRefs.push('@救生圈');});
  return p; }
 
+function sampleSeriesProject(){ const p=defaultDraft(); p.kind='series';p.sample=true;
+ p.title='小晴同星星燈（範例系列）';p.idea='小晴喺舊燈塔搵到一盞會記住願望嘅星星燈，要喺三個夜晚幫街坊完成心願';
+ p.audience='family';p.style='picture-book';p.duration=60;p.ratio='16:9';
+ p.characters=[{name:'小晴',appearance:'短黑髮、圓眼',outfit:'黃色外套',personality:'好奇、善良',locked:'短黑髮＋黃色外套不可變',voice:'廣東話少女聲，溫暖'}];
+ p.assets=[{type:'scene',name:'舊燈塔',appearance:'海邊白色舊燈塔、旋轉樓梯',outfit:'',locked:'燈塔外形固定',personality:''},
+           {type:'prop',name:'星星燈',appearance:'星形小燈、暖黃光',outfit:'',locked:'星形＋暖黃光不可變',personality:''}];
+ const novel=['第一章 星星燈','小晴推開舊燈塔嘅門，見到一盞星星燈。「你係邊個？」佢輕聲問。星星燈閃咗三下，好似喺度答佢。原來盞燈記住咗三個未完成嘅願望。',
+ '第二章 婆婆嘅願望','小晴帶住星星燈去搵陳婆婆。婆婆話：「我想再聽一次後生時嗰首歌。」小晴搵遍舊唱片舖，終於喺角落搵到。音樂響起，婆婆笑到眼濕濕。',
+ '第三章 最後一個願望','最後一個願望屬於守燈塔嘅伯伯：佢想燈塔再亮一次。小晴同街坊一齊修理燈塔，夜晚星星燈升上塔頂，全個海灣都亮起溫暖嘅光。'].join('\n\n');
+ const plan=C.planEpisodes(novel,{episodeDuration:60,method:'chapters'});
+ p.series={sourceType:'novel',cadence:'weekly',splitMethod:'chapters',episodeDuration:60,sourceText:novel,
+   bible:{logline:p.idea,world:'海邊小鎮，舊燈塔同街坊人情；星星燈只記住真心願望，唔可以許貪心願望。',
+     timeline:['第一晚：小晴發現星星燈','第二晚：完成婆婆願望','第三晚：燈塔重亮'],
+     foreshadows:[{id:'f1',text:'星星燈閃三下＝三個願望',plantedEp:1,payoffEp:3,status:'planned'}]},
+   episodes:plan.episodes};
+ p.currentEpisodeId=p.series.episodes[0].id;
+ p.scenes=C.episodeScriptSkeleton(p.series.episodes[0],{characters:p.characters});
+ p.series.episodes[0].scenes=p.scenes; p.series.episodes[0].status='script';
+ return p; }
+
 /* ---------- Wizard: one question at a time ---------- */
 const WIZ=[
+ {key:'kind',q:'qKind',why:'qKindWhy',type:'choice',options:[
+   ['single','🎬 單集短片','一條片講完一個故事'],['series','📚 多集系列／小說分集','一本小說分多集，角色跨集鎖定']]},
  {key:'audience',q:'qAudience',why:'qAudienceWhy',type:'choice',options:[
    ['kids','🧒 小朋友（大人陪同）','大字、少步驟，收起 Key 同發布'],['teen','🧑 青少年','綁卡付費前問家長'],
    ['adult','👤 成年人','完整功能'],['senior','👴 長者','特大字、朗讀、慢節奏'],
@@ -186,6 +260,9 @@ const WIZ=[
    ['teaching','🎓 教學','清楚講解'],['ad','🛍 產品廣告','快節奏賣點'],['church','⛪ 教會／信仰','莊重溫暖'],
    ['family','🏠 家庭紀念','俾家人睇'],['work','💼 工作匯報','專業簡潔']]},
  {key:'idea',q:'qIdea',why:'qIdeaWhy',type:'idea'},
+ ...['setting','protagonist','obstacle','helper','feeling','ending','theme','taboo'].map(k=>
+   ({key:'bg_'+k,q:'qBg',why:'qBgWhy',type:'bg',bgKey:k})),
+ {key:'seriesSetup',q:'qSeries',why:'qSeriesWhy',type:'series'},
  {key:'duration',q:'qDuration',why:'qDurationWhy',type:'duration'},
  {key:'format',q:'qFormat',why:'qFormatWhy',type:'format'},
  {key:'style',q:'qStyle',why:'qStyleWhy',type:'style'},
@@ -208,9 +285,11 @@ const WIZ=[
    ['paid','💎 付費專業','費用自付，明示先用'],['handoff','🤝 外部平台接力','提示詞包交 Kling／Runway 等']]}
 ];
 function wizValue(step){ if(step.key==='format')return draft.ratio; if(step.key==='characters')return null; return draft[step.key]; }
+function wizSteps(){ return WIZ.filter(st=>st.key!=='seriesSetup'||draft.kind==='series'); }
 function renderWizard(){ const el=$('#view-wizard'); if(!draft)draft=defaultDraft();
- if(wizStep>=WIZ.length){renderPlan(el);return;}
- const step=WIZ[wizStep]; const pct=Math.round((wizStep)/WIZ.length*100);
+ const steps=wizSteps();
+ if(wizStep>=steps.length){renderPlan(el);return;}
+ const step=steps[wizStep]; const pct=Math.round((wizStep)/steps.length*100);
  let body='';
  if(step.type==='choice'){ const cur=wizValue(step);
    body=`<div class="choice-grid" role="group" aria-label="${esc(t(step.q))}">`+step.options.map(o=>
@@ -218,17 +297,69 @@ function renderWizard(){ const el=$('#view-wizard'); if(!draft)draft=defaultDraf
    if(step.key==='audience'&&draft.audience==='teen')body+=`<div class="why">⚠️ ${t('teenNote')}</div>`;
    if(step.key==='route')body+=`<div class="estimate">💰 邊步開始花錢？問卷、劇本、分鏡、關鍵幀、本機樣片全部免費。用付費 Key／外部平台逐鏡出高清嗰步先開始計費，會再明示。</div>`;
  }
+ if(step.type==='series'){ const sv=draft.seriesSetup||(draft.seriesSetup={sourceType:'novel',episodeCount:0,cadence:'weekly',splitMethod:'chapters',sourceText:''});
+   const sug=C.suggestEpisodes(sv.sourceText,draft.duration);
+   const chs=C.detectChapters(sv.sourceText);
+   body=`<div class="choice-grid" role="group" aria-label="故事來源">${[
+     ['original','✍️ 原創構思','一句構思，系統幫你分集大綱'],['novel','📖 貼上小說／匯入檔案','本機辨識章節同分集'],
+     ['outlines','🗂 逐集大綱','一行一集，自己寫大綱']].map(o=>
+     `<button class="choice" data-src="${o[0]}" aria-pressed="${sv.sourceType===o[0]}"><strong>${o[1]}</strong><span class="muted">${o[2]}</span></button>`).join('')}</div>
+   <h3>分多少集？（唔使預設，你揀）</h3>
+   <div class="choice-grid">${C.episodeCountOptions(draft.duration).map(o=>
+     `<button class="choice" data-ep-count="${o.count}" aria-pressed="${sv.episodeCount===o.count}">
+      <strong>${esc(o.zh)}</strong><span class="muted small">適合：${esc(o.fit)}
+      ${o.totalMinutes?'<br>總時長約 '+o.totalMinutes+' 分鐘 · 約 '+o.totalShots+' 鏡':''}
+      <br>製作量：${esc(o.effort)}</span></button>`).join('')}</div>
+   <div class="why">${esc(C.suggestEpisodeCountWithReason(sv.sourceText,draft.duration).reason)}</div>
+   <div class="three">
+   <label class="field"><span>集數（自訂數字；0＝系統建議）</span><input type="number" id="wEpCount" min="0" max="200" value="${sv.episodeCount}"></label>
+   <label class="field"><span>每集時長</span><select id="wEpDur">${[30,60,120,180,300].map(d=>`<option value="${d}" ${draft.duration===d?'selected':''}>${d<60?d+' 秒':(d/60)+' 分鐘'}</option>`).join('')}</select></label>
+   <label class="field"><span>更新節奏（可選）</span><select id="wCadence">${[['','唔定'],['daily','每日'],['weekly','每週'],['biweekly','每兩週'],['monthly','每月']].map(o=>`<option value="${o[0]}" ${sv.cadence===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label></div>
+   <label class="field"><span>分集方法</span><select id="wSplit">
+     <option value="chapters" ${sv.splitMethod==='chapters'?'selected':''}>按章節分集（辨識第X章／Chapter X）</option>
+     <option value="duration" ${sv.splitMethod==='duration'?'selected':''}>按時長平均分集（段落／句子邊界切，唔切斷一句）</option>
+     <option value="manual" ${sv.splitMethod==='manual'?'selected':''}>先平均分，之後喺分集表手動合併／拆分／調序</option></select></label>
+   ${sv.sourceType==='novel'?`<label class="field"><span>貼上小說原文（只存你部裝置，唔上傳）</span>
+     <textarea id="wNovel" placeholder="第一章 ……">${esc(sv.sourceText)}</textarea></label>
+     <label class="btn small secondary" style="cursor:pointer">⬆ 匯入 .txt／.md 小說檔
+     <input type="file" id="wNovelFile" accept=".txt,.md,text/plain,text/markdown" class="sr"></label>
+     <div class="estimate" id="novelStats">📊 原文 ${sug.totalChars} 字 · 辨識到 ${chs.length} 章 · 每集約 ${sug.charsPerEpisode} 字（範圍 ${sug.charsRange[0]}–${sug.charsRange[1]}）· 建議約 ${sug.suggested} 集（範圍 ${sug.range[0]}–${sug.range[1]}）。${esc(sug.assumption)}</div>`
+   :sv.sourceType==='outlines'?`<label class="field"><span>逐集大綱（一行一集，可寫「集名：梗概」）</span>
+     <textarea id="wNovel" placeholder="第一集：主角出發&#10;第二集：遇上難題">${esc(sv.sourceText)}</textarea></label>`
+   :`<div class="why">原創構思：下一步寫一句故事構思，開工時系統會按集數生成每集大綱佔位，之後逐集改。</div>`}
+   <div class="why">⚖️ ${t('copyrightNote')}</div>`; }
  if(step.type==='idea'){ body=`<label class="field"><span>片名（可留空，自動用想法開頭）</span>
    <input type="text" id="wTitle" value="${esc(draft.title)}" placeholder="例如：怕水小鴨"></label>
    <label class="field"><span>故事想法（一句話或詳細大綱都得）</span>
    <textarea id="wIdea" placeholder="例如：一隻怕水嘅小鴨，喺朋友陪伴下學識游水">${esc(draft.idea)}</textarea></label>
+   <div class="row"><button class="btn small secondary" id="wVoice">🎤 講故事（語音輸入，唔使打字）</button></div>
    <div class="row">${['一隻怕水嘅小鴨學游水','小朋友第一次自己搭巴士去婆婆屋企','少年喺球場跌低再企返起身','一間小店老闆用一碗麵溫暖街坊'].map(s=>`<button class="btn small secondary" data-idea="${esc(s)}">${esc(s)}</button>`).join('')}</div>`; }
+ if(step.type==='bg'){ const bg=draft.background||(draft.background=C.emptyBackground());
+   const q=C.STORY_BG_QUESTIONS.find(x=>x.key===step.bgKey);
+   body=`<h3>${esc(q.zh)}</h3>
+   <div class="row"><button class="btn small secondary" id="bgExtract">📖 我已有完整故事／小說，自動抽取俾我確認</button></div>
+   ${q.type==='choice'?`<div class="choice-grid">${q.options.map(o=>
+     `<button class="choice" data-bg-opt="${o[0]}" aria-pressed="${bg[step.bgKey]===o[0]}">
+      <strong>${esc(o[1])}</strong><span class="muted">${esc(o[2])}</span></button>`).join('')}</div>`
+   :`<label class="field"><span>你嘅答案（可跳過）</span>
+     <textarea id="bgText" placeholder="寫一句就得，或者撳範例／語音">${esc(bg[step.bgKey]||'')}</textarea></label>
+     <div class="row"><button class="btn small secondary" id="bgVoice">🎤 語音輸入</button>
+     ${(q.examples||[]).map(ex=>`<button class="btn small secondary" data-bg-example="${esc(ex)}">${esc(ex)}</button>`).join('')}</div>`}
+   <div class="why">${esc(C.backgroundCard(bg).plain)}${C.backgroundCard(bg).text?'<br>'+esc(C.backgroundCard(bg).text).replace(/\n/g,'<br>'):''}</div>`; }
  if(step.type==='duration'){ const est=C.estimate(draft.duration);
    body=`<div class="choice-grid">${[15,30,60,120,300].map(d=>`<button class="choice" data-dur="${d}" aria-pressed="${draft.duration===d}">
      <strong>${d<60?d+' 秒':(d/60)+' 分鐘'}</strong><span class="muted">約 ${C.estimate(d).shots} 鏡 · ${C.estimate(d).effort}</span></button>`).join('')}
      <div class="choice"><strong>自訂秒數</strong><input type="number" id="wDurCustom" min="5" max="1800" value="${draft.duration}" aria-label="自訂時長秒數"></div></div>
-     <div class="estimate" id="durEst">⏱ ${draft.duration} 秒 ≈ <strong>${est.shots} 鏡</strong>、${est.clips} 段外部片段、製作量「${est.effort}」。${esc(est.note)}</div>`; }
- if(step.type==='format'){ body=`<div class="choice-grid">${Object.keys(C.FORMATS).map(r=>`<button class="choice" data-ratio="${r}" aria-pressed="${draft.ratio===r}">
+     <div class="estimate" id="durEst">${draft.kind==='series'?'📚 每集':''}⏱ ${draft.duration} 秒 ≈ <strong>${est.shots} 鏡</strong>、${est.clips} 段外部片段、製作量「${est.effort}」。${esc(est.note)}</div>`; }
+ if(step.type==='format'){ const plan=C.platformPlan(draft.platforms);
+   body=`<h3>打算放邊個平台？（可多選，系統自動定尺寸）</h3>
+   <div class="choice-grid">${C.PLATFORM_PRESETS.map(pl=>
+    `<button class="choice" data-platform="${pl.id}" aria-pressed="${(draft.platforms||[]).includes(pl.id)}">
+     <strong>${pl.icon} ${esc(pl.zh)}</strong><span class="muted small">畫面 ${pl.width}×${pl.height}
+     · 字幕${esc(pl.subtitleSize)}<br>${esc(pl.durationHint)}</span></button>`).join('')}</div>
+   <div class="why">${esc(plan.plain)}<br>${plan.durationHints.map(esc).join('；')}</div>
+   <p class="muted small">唔使識比例術語：揀平台就定好尺寸、安全區、字幕大小同封面尺寸。多選會自動出多尺寸版本。</p>
+   <div class="choice-grid">${Object.keys(C.FORMATS).map(r=>`<button class="choice" data-ratio="${r}" aria-pressed="${draft.ratio===r}">
      <strong>${esc(C.FORMATS[r].label)}</strong><span class="muted">${r==='9:16'?'Reels／Shorts／抖音':r==='16:9'?'YouTube／電視':r==='1:1'?'社交帖文':'社交直版'}</span></button>`).join('')}</div>
      <div class="three">
      <label class="field"><span>解像度</span><select id="wRes">${['720p','1080p','4K'].map(r=>`<option ${draft.resolution===r?'selected':''}>${r}</option>`).join('')}</select></label>
@@ -249,36 +380,96 @@ function renderWizard(){ const el=$('#view-wizard'); if(!draft)draft=defaultDraf
    <label class="field"><span>${t('refImage')}</span><input type="file" id="wChRef" accept="image/*"></label>
    <p class="muted small">之後去資產庫可以加配角、場景、道具，用 @名稱 喺分鏡引用。</p>`; }
  el.innerHTML=`<div class="card">
-  <div class="row" style="justify-content:space-between"><span class="badge">${t('wizStep',{a:wizStep+1,b:WIZ.length})}</span>
+  <div class="row" style="justify-content:space-between"><span class="badge">${t('wizStep',{a:wizStep+1,b:steps.length})}</span>
   <button class="btn small secondary" id="wRead">🔊 ${t('readAloud')}</button></div>
   <div class="progress" aria-hidden="true"><i style="width:${pct}%"></i></div>
   <h2 class="wiz-q">${t(step.q)}</h2>
   <details><summary>${t('wizWhy')}</summary><div class="why">${t(step.why)}</div></details>
   ${body}
+  <div class="row" style="margin-top:16px"><button class="btn warm" id="wRecommend">🤖 唔識揀？幫我揀推薦</button>
+   <button class="btn secondary" id="wHelp">❓ 唔明？</button></div>
+  <div id="wHelpBox" class="small" aria-live="polite"></div>
+  ${step.key==='route'&&draft.route==='paid'?'<div class="why" style="font-size:1.15em"><strong>⚠️ 花錢警告：付費路線會用你自己帳戶嘅錢。唔想花錢，揀「先免費本機樣片」一樣做到。</strong></div>':''}
   <div class="row" style="margin-top:20px;justify-content:space-between">
    <button class="btn secondary" id="wBack" ${wizStep===0?'disabled':''}>← ${t('wizBack')}</button>
    <button class="btn secondary" id="wSkip">${t('wizSkip')}</button>
-   <button class="btn" id="wNext">${wizStep===WIZ.length-1?t('wizSummary'):t('wizNext')} →</button></div></div>`;
- const collect=()=>{ if(step.type==='idea'){draft.title=$('#wTitle').value.trim();draft.idea=$('#wIdea').value.trim();}
+   <button class="btn" id="wNext">${wizStep===steps.length-1?t('wizSummary'):t('wizNext')} →</button></div></div>`;
+ const collect=()=>{ if(step.type==='series'){const sv=draft.seriesSetup;
+     sv.episodeCount=Number($('#wEpCount').value)||0; draft.duration=Number($('#wEpDur').value)||60;
+     sv.cadence=$('#wCadence').value; sv.splitMethod=$('#wSplit').value;
+     const nv=$('#wNovel'); if(nv)sv.sourceText=nv.value;}
+   if(step.type==='bg'){const bt=$('#bgText');if(bt)draft.background[step.bgKey]=bt.value.trim();}
+   if(step.type==='idea'){draft.title=$('#wTitle').value.trim();draft.idea=$('#wIdea').value.trim();}
    if(step.type==='duration'){const v=Number($('#wDurCustom').value);if(v>=5)draft.duration=v;}
    if(step.type==='format'){draft.resolution=$('#wRes').value;draft.fps=Number($('#wFps').value);draft.output=$('#wOut').value;}
    if(step.type==='characters'){draft.characters[0]={name:$('#wChName').value.trim()||'主角',personality:$('#wChPer').value.trim(),
      appearance:$('#wChLook').value.trim(),outfit:$('#wChOutfit').value.trim(),locked:$('#wChLocked').value.trim(),
      refImage:(draft.characters[0]||{}).refImage||''};} };
+ $$('#view-wizard [data-src]').forEach(b=>b.onclick=()=>{collect();draft.seriesSetup.sourceType=b.dataset.src;render();});
+ $$('#view-wizard [data-ep-count]').forEach(b=>b.onclick=()=>{collect();
+   draft.seriesSetup.episodeCount=Number(b.dataset.epCount);render();
+   toast(Number(b.dataset.epCount)?'已揀 '+b.dataset.epCount+' 集，之後隨時加減，系統自動重排':'好，系統會按原文建議集數');});
+ const nf=$('#wNovelFile'); if(nf)nf.onchange=()=>{const f=nf.files[0];if(!f)return;
+   f.text().then(txt=>{draft.seriesSetup.sourceText=txt;render();
+     toast('小說已匯入本機：'+C.countChars(txt)+' 字，辨識 '+C.detectChapters(txt).length+' 章（唔上傳）');});};
+ const nvEl=$('#wNovel'); if(nvEl)nvEl.oninput=()=>{draft.seriesSetup.sourceText=nvEl.value;
+   const st=$('#novelStats'); if(st){const sug=C.suggestEpisodes(nvEl.value,draft.duration);
+     st.textContent='📊 原文 '+sug.totalChars+' 字 · 辨識到 '+C.detectChapters(nvEl.value).length+
+     ' 章 · 每集約 '+sug.charsPerEpisode+' 字 · 建議約 '+sug.suggested+' 集。'+sug.assumption;}};
+ $$('#view-wizard [data-bg-opt]').forEach(b=>b.onclick=()=>{collect();
+   draft.background[step.bgKey]=b.dataset.bgOpt;render();});
+ $$('#view-wizard [data-bg-example]').forEach(b=>b.onclick=()=>{$('#bgText').value=b.dataset.bgExample;});
+ const bex=$('#bgExtract'); if(bex)bex.onclick=()=>{collect();
+   const src=(draft.idea||'')+'\n'+((draft.seriesSetup&&draft.seriesSetup.sourceText)||'');
+   if(src.trim().length<10){toast('先喺故事想法貼入完整故事，或者之後貼小說再抽取');return;}
+   const r=C.extractStoryBackground(src);
+   draft.background=Object.assign(C.emptyBackground(),draft.background,r.background);
+   render();toast(r.plain+'（抽到 '+r.found+' 項）');};
+ const bv=$('#bgVoice'); if(bv)bv.onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+   if(!SR){toast('呢部裝置唔支援語音輸入，可以撳範例');return;}
+   const rec=new SR();rec.lang='yue-Hant-HK';
+   rec.onresult=e=>{$('#bgText').value=e.results[0][0].transcript;};
+   rec.onerror=()=>toast('聽唔清楚，再講一次');rec.start();toast('講啦，我聽緊…');};
  $$('#view-wizard [data-opt]').forEach(b=>b.onclick=()=>{draft[step.key]=b.dataset.opt;
    if(step.key==='audience'){draft.church=b.dataset.opt==='church';
      if(b.dataset.opt==='senior'){settings.font='xl';saveSettings();}
      if(b.dataset.opt==='sen'){settings.focus=true;settings.reduceMotion=true;saveSettings();}}
    render();});
  $$('#view-wizard [data-idea]').forEach(b=>b.onclick=()=>{$('#wIdea').value=b.dataset.idea;});
+ const wv=$('#wVoice'); if(wv)wv.onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+   if(!SR){toast('呢部裝置唔支援語音輸入，可以撳範例故事一撳套用');return;}
+   const rec=new SR();rec.lang='yue-Hant-HK';rec.interimResults=false;
+   rec.onresult=e=>{$('#wIdea').value=e.results[0][0].transcript;toast('聽到喇，已填入故事想法');};
+   rec.onerror=()=>toast('聽唔清楚，再講一次或者撳範例');rec.start();toast('講啦，我聽緊…');};
  $$('#view-wizard [data-dur]').forEach(b=>b.onclick=()=>{draft.duration=Number(b.dataset.dur);render();});
  const dc=$('#wDurCustom'); if(dc)dc.oninput=()=>{const v=Number(dc.value);if(v>=5){draft.duration=v;
    const est=C.estimate(v);$('#durEst').innerHTML=`⏱ ${v} 秒 ≈ <strong>${est.shots} 鏡</strong>、${est.clips} 段外部片段、製作量「${est.effort}」。${esc(est.note)}`;}};
  $$('#view-wizard [data-ratio]').forEach(b=>b.onclick=()=>{collect();draft.ratio=b.dataset.ratio;render();});
+ $$('#view-wizard [data-platform]').forEach(b=>b.onclick=()=>{collect();
+   draft.platforms=draft.platforms||[]; const id=b.dataset.platform;
+   draft.platforms=draft.platforms.includes(id)?draft.platforms.filter(x=>x!==id):[...draft.platforms,id];
+   const plan=C.platformPlan(draft.platforms); draft.ratio=plan.primaryRatio;
+   draft.resolution=plan.versions[0].height>=1080?'1080p':'720p'; render();
+   toast(plan.plain);});
  $$('#view-wizard [data-style]').forEach(b=>b.onclick=()=>{draft.style=b.dataset.style;render();});
  const ref=$('#wChRef'); if(ref)ref.onchange=()=>{const f=ref.files[0];if(!f)return;
    const r=new FileReader();r.onload=()=>{draft.characters[0].refImage=r.result;toast('參考圖只存呢部裝置');};r.readAsDataURL(f);};
  $('#wRead').onclick=()=>readAloud(t(step.q)+'。'+t(step.why));
+ $('#wHelp').onclick=()=>{const msg=t(step.q)+'。'+t(step.why)+' 唔識揀就撳「幫我揀推薦」，系統會幫你決定並講理由，之後隨時改得。';
+   $('#wHelpBox').innerHTML='<div class="why">'+esc(msg)+'</div>';readAloud(msg);};
+ $('#wRecommend').onclick=()=>{collect();const rec=C.recommendChoice(step.key,draft);
+   if(step.key==='duration'&&rec.value)draft.duration=rec.value;
+   else if(step.key==='format'&&rec.value)draft.ratio=rec.value;
+   else if(step.key==='style'&&rec.value)draft.style=rec.value;
+   else if(rec.value!=null&&step.type==='choice')draft[step.key]=rec.value;
+   else if(step.type==='bg'){const map={setting:'bgSetting',feeling:'bgFeeling',ending:'bgEnding'};
+     const r2=C.recommendChoice(map[step.bgKey]||'',draft);
+     if(r2.value)draft.background[step.bgKey]=r2.value;
+     else {const q=C.STORY_BG_QUESTIONS.find(x=>x.key===step.bgKey);
+       if(q&&q.examples)draft.background[step.bgKey]=q.examples[0];}
+     toast('已幫你諗好，可改可跳過');render();return;}
+   else if(step.type==='idea'&&!draft.idea)draft.idea='一隻怕水嘅小鴨，喺朋友陪伴下學識游水';
+   toast('已幫你揀好：'+rec.reason);render();};
  $('#wBack').onclick=()=>{collect();wizStep--;render();};
  $('#wSkip').onclick=()=>{collect();wizStep++;render();};
  $('#wNext').onclick=()=>{collect();
@@ -298,21 +489,53 @@ function renderPlan(el){ const est=C.estimate(draft.duration); const st=C.styleB
   [t('planCost'),'問卷→劇本→分鏡→關鍵幀→本機樣片：免費。用付費 Key／外部平台出高清先開始計費，會再明示。'],
   ['受眾／用途',`${draft.audience} / ${draft.purpose}${draft.church?' · 教會模式永不賣廣告':''}`],
   ['聲音／字幕',`${draft.voiceLang} / ${draft.subtitle} / 音樂：${draft.music}`],
-  ['AI 路線',draft.route]];
+  ['AI 路線',draft.route],
+  ['🎭 故事背景卡',esc(C.backgroundCard(draft.background).text||'未填（可之後補）').replace(/\n/g,'<br>')]];
+ if(draft.kind==='series'){ const sv=draft.seriesSetup||{};
+   const sug=C.suggestEpisodes(sv.sourceText||'',draft.duration);
+   rows.splice(2,0,['📚 系列安排',`來源：${sv.sourceType||'original'} · 集數：${sv.episodeCount||('系統建議約 '+(sug.suggested||6))} · 每集 ${draft.duration} 秒 · 節奏：${sv.cadence||'唔定'} · 分集：${sv.splitMethod||'chapters'}${sv.sourceText?' · 原文 '+sug.totalChars+' 字／'+C.detectChapters(sv.sourceText).length+' 章':''}`]); }
  el.innerHTML=`<div class="card"><span class="badge">${t('wizSummary')}</span>
  <h2>${t('planTitle')}</h2><p class="muted">${t('planBody')}</p>
  <table class="plan">${rows.map(r=>`<tr><th>${esc(r[0])}</th><td>${r[1]}</td></tr>`).join('')}</table>
  <div class="row" style="margin-top:18px"><button class="btn secondary" id="planBack">← ${t('wizBack')}</button>
  <button class="btn secondary" id="planRead">🔊 ${t('readAloud')}</button>
  <button class="btn warm" id="planStart">🎬 ${t('wizStart')}</button></div></div>`;
- $('#planBack').onclick=()=>{wizStep=WIZ.length-1;render();};
+ $('#planBack').onclick=()=>{wizStep=wizSteps().length-1;render();};
  $('#planRead').onclick=()=>readAloud(rows.map(r=>r[0]).join('、'));
  $('#planStart').onclick=()=>{ draft.title=$('#planTitle').value.trim()||draft.title;
    project=JSON.parse(JSON.stringify(draft));
-   const sc=C.generateScript(project); project.title=sc.title; project.scenes=sc.scenes;
    project.assets=project.assets||[];
+   if(project.kind==='series'){ buildSeriesFromDraft(project);
+     saveProject(); studioTab='series'; nav('studio');
+     toast('系列已建立：'+project.series.episodes.length+' 集分集表完成，逐集開製作'); return; }
+   const sc=C.generateScript(project); project.title=sc.title; project.scenes=sc.scenes;
    saveProject(); studioTab='script'; nav('studio');
    toast('已開工：劇本同分鏡草稿已生成，全部可改'); };
+function buildSeriesFromDraft(p){ const sv=p.seriesSetup||{sourceType:'original',episodeCount:0,splitMethod:'chapters',sourceText:''};
+ let episodes=[];
+ if(sv.sourceType==='novel'&&(sv.sourceText||'').trim()){
+   episodes=C.planEpisodes(sv.sourceText,{episodeDuration:p.duration,
+     episodeCount:sv.episodeCount,method:sv.splitMethod==='manual'?'duration':sv.splitMethod}).episodes;
+ } else if(sv.sourceType==='outlines'&&(sv.sourceText||'').trim()){
+   const lines=sv.sourceText.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+   episodes=C.makeEpisodes(lines,{episodeDuration:p.duration});
+   lines.forEach((l,i)=>{const m=l.match(/^([^：:]{1,30})[：:]\s*(.+)$/);
+     if(m){episodes[i].title=m[1];episodes[i].synopsis=m[2];}});
+ } else { const n=sv.episodeCount>0?sv.episodeCount:6;
+   episodes=C.makeEpisodes(Array.from({length:n},(_,i)=>
+     '第 '+(i+1)+' 集大綱：圍繞「'+(p.idea||p.title||'主線故事')+'」推進，'+
+     (i===0?'建立世界同主角目標。':i===n-1?'高潮同結局收束，回收伏筆。':'加深衝突，結尾留懸念。')),
+     {episodeDuration:p.duration});
+ }
+ if(!episodes.length)episodes=C.makeEpisodes([p.idea||'第一集'],{episodeDuration:p.duration});
+ p.series={sourceType:sv.sourceType,cadence:sv.cadence||'',splitMethod:sv.splitMethod||'chapters',
+   episodeDuration:p.duration,sourceText:sv.sourceText||'',
+   bible:C.applyBackgroundToBible({logline:p.idea||'',world:'',timeline:[],foreshadows:[]},p.background),episodes};
+ p.title=p.title||(p.idea||'未命名系列').slice(0,24);
+ p.currentEpisodeId=episodes[0].id;
+ p.scenes=C.episodeScriptSkeleton(episodes[0],{characters:p.characters});
+ episodes[0].scenes=p.scenes; episodes[0].status='script';
+ delete p.seriesSetup; }
 }
 
 /* ---------- Studio ---------- */
@@ -321,27 +544,76 @@ function ensureProject(){ if(!project){ if(projects.length)project=JSON.parse(JS
   const sc=C.generateScript(project);project.scenes=sc.scenes;} if(!project.assets)project.assets=[]; }
 function allAssets(){ ensureProject();
  return [...(project.characters||[]).map(c=>Object.assign({type:'character'},c)),...project.assets]; }
+
+function specialGuideHtml(id){ const g=C.SPECIAL_GUIDES[id]; if(!g)return '';
+ const done=store.get('guide-'+id,[]);
+ return `<details class="why"><summary>🧭 逐步引導：${esc(g.zh)}（逐項打勾，唔使一次睇晒）</summary>
+ ${g.steps.map((st,i)=>`<label style="display:block;margin:6px 0">
+  <input type="checkbox" data-guide-check="${id}:${i}" ${done.includes(i)?'checked':''}>
+  第 ${i+1} 步：${esc(st)}</label>`).join('')}</details>`;}
+function bindSpecialGuides(){ $$('[data-guide-check]').forEach(cb=>cb.onchange=()=>{
+ const [id,i]=cb.dataset.guideCheck.split(':'); const done=new Set(store.get('guide-'+id,[]));
+ cb.checked?done.add(Number(i)):done.delete(Number(i));
+ store.set('guide-'+id,[...done]); toast(cb.checked?'✓ 完成一步，做得好':'已取消打勾');});}
+function guideBarHtml(p){
+ if(store.get('guideOn',true)===false)
+  return `<div class="why">🧭 逐步引導已關閉。<button class="btn small secondary" id="guideOnBtn">重新開啟引導</button></div>`;
+ const g=C.guideProgress(p);
+ const saved=store.get('guideStep',null);
+ const cur=(saved!=null&&g.steps[saved])?g.steps[saved]:g.current;
+ return `<div class="card" style="border:2px solid var(--accent)">
+  <div class="row" style="justify-content:space-between"><strong>🧭 一步一步嚟（${esc(g.plain)}）</strong>
+  <button class="btn small secondary" id="guideOffBtn">關閉引導</button></div>
+  <div class="row" aria-label="進度地圖">${g.steps.map(st=>
+   `<button class="btn small ${st.id===cur.id?'':'secondary'}" data-guide-step="${st.index}">
+    ${st.done?'✅':(st.index+1)} ${esc(st.zh)}</button>`).join('')}</div>
+  <h3 style="font-size:1.3em;margin:10px 0 4px">而家做：${esc(cur.now)}</h3>
+  <p class="muted">點解要做：${esc(cur.why)}<br>撳邊度：${esc(cur.press)}<br>範例：${esc(cur.example)}</p>
+  <div class="row"><button class="btn warm" id="guideGo">跟住我做 → 去呢一步</button>
+  <button class="btn secondary" id="guideHelp">❓ 唔明？</button>
+  <button class="btn secondary" id="guideSkip">跳過呢步</button>
+  <button class="btn secondary" id="guideBack">← 返上一步</button></div>
+  <div id="guideHelpBox" class="small" aria-live="polite"></div>
+  <p class="small muted">完成檢查：${g.doneCount}/${g.total} 步已自動打勾。中途離開唔怕，返嚟會接續去到邊步。</p></div>`;}
+function bindGuideBar(p){
+ const on=$('#guideOnBtn'); if(on)on.onclick=()=>{store.set('guideOn',true);render();};
+ const off=$('#guideOffBtn'); if(off)off.onclick=()=>{store.set('guideOn',false);render();toast('引導已關閉，隨時可重開');};
+ const g=C.guideProgress(p); const saved=store.get('guideStep',null);
+ const cur=(saved!=null&&g.steps[saved])?g.steps[saved]:g.current;
+ $$('[data-guide-step]').forEach(b=>b.onclick=()=>{store.set('guideStep',Number(b.dataset.guideStep));render();});
+ const go=$('#guideGo'); if(go)go.onclick=()=>{studioTab=cur.tab;store.set('guideStep',cur.index);render();
+   toast('跟住我做：'+cur.press);};
+ const sk=$('#guideSkip'); if(sk)sk.onclick=()=>{store.set('guideStep',Math.min(g.total-1,cur.index+1));render();};
+ const bk=$('#guideBack'); if(bk)bk.onclick=()=>{store.set('guideStep',Math.max(0,cur.index-1));render();};
+ const hp=$('#guideHelp'); if(hp)hp.onclick=()=>{const msg='而家做：'+cur.now+'。點解：'+cur.why+'。撳邊度：'+cur.press+'。範例：'+cur.example+'。卡住唔怕，撳「跟住我做」就去啱畫面。';
+   $('#guideHelpBox').innerHTML='<div class="why">'+esc(msg)+'</div>';readAloud(msg);};}
+
 function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=project;
- const tabs=[['script',t('tabScript')],['assets',t('tabAssets')],['board',t('tabBoard')],['frames',t('tabFrames')],
-  ['animate',t('tabAnimate')],['voice',t('tabVoice')],['export',t('tabExport')],['flow',t('tabFlow')]];
+ const tabs=[...(p.kind==='series'?[['series',t('tabSeries')],['bible',t('tabBible')]]:[]),
+  ['script',t('tabScript')],['rewrite',t('tabRewrite')],['assets',t('tabAssets')],['character',t('tabCharacter')],['consistency',t('tabConsistency')],['comfy',t('tabComfy')],['resources',t('tabResources')],['board',t('tabBoard')],['frames',t('tabFrames')],
+  ['animate',t('tabAnimate')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['export',t('tabExport')],['flow',t('tabFlow')]];
  el.innerHTML=`<div class="card" style="margin-top:0">
   <div class="shot-head"><h2 style="margin:0">${esc(p.title||'未命名動畫')}${p.sample?` <span class="badge warm">${t('sampleTag')}</span>`:''}</h2>
-  <span class="badge">${p.duration}${t('seconds')} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)} · ${p.scenes.length} ${t('shotsUnit')}</span></div>
+  <span class="badge">${p.kind==='series'?'📚 '+((p.series&&p.series.episodes)||[]).length+' '+t('episodesUnit')+' · ':''}${p.duration}${t('seconds')}${p.kind==='series'?'/集':''} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)} · ${p.scenes.length} ${t('shotsUnit')}</span></div>
+  ${p.kind==='series'&&currentEpisode()?`<div class="why">📺 而家製作緊：<strong>${t('episode',{a:currentEpisode().index})}《${esc(currentEpisode().title)}》</strong>（${esc(C.EP_STATUS_ZH[currentEpisode().status]||'')}）· 資產跨集共用 <button class="btn small secondary" id="backSeries">${t('tabSeries')}</button></div>`:''}
   <p class="muted small">${esc(p.idea||'')}</p>
   <div class="row"><label style="flex:1;min-width:220px"><span class="sr">${t('nlTitle')}</span>
    <input type="text" id="nlInput" placeholder="🪄 ${esc(t('nlPlaceholder'))}"></label>
    <button class="btn small" id="nlApply">${t('nlApply')}</button>
    <button class="btn small secondary" id="stSave">${t('save')}</button></div>
   <div id="nlResult" class="small" aria-live="polite"></div></div>
+  ${guideBarHtml(p)}
   <div class="tabs" role="tablist" aria-label="製作步驟">${tabs.map(tb=>
    `<button role="tab" data-tab="${tb[0]}" aria-selected="${studioTab===tb[0]}">${tb[1]}</button>`).join('')}</div>
   <div id="tabBody"></div>`;
+ bindGuideBar(p); bindSpecialGuides();
  $$('#view-studio [data-tab]').forEach(b=>b.onclick=()=>{studioTab=b.dataset.tab;render();});
+ const bs2=$('#backSeries'); if(bs2)bs2.onclick=()=>{studioTab='series';render();};
  $('#stSave').onclick=()=>{saveProject();toast(t('saved'));};
  $('#nlApply').onclick=applyNlEdit;
  $('#nlInput').addEventListener('keydown',e=>{if(e.key==='Enter')applyNlEdit();});
- ({script:tabScript,assets:tabAssets,board:tabBoard,frames:tabFrames,animate:tabAnimate,
-   voice:tabVoice,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
+ ({series:tabSeries,bible:tabBible,script:tabScript,rewrite:tabRewrite,assets:tabAssets,character:tabCharacter,consistency:tabConsistency,comfy:tabComfy,resources:tabResources,board:tabBoard,frames:tabFrames,animate:tabAnimate,
+   voice:tabVoice,languages:tabLanguages,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
 }
 function applyNlEdit(){ const cmd=$('#nlInput').value.trim(); if(!cmd)return;
  const r=C.parseEditCommand(cmd,project); const box=$('#nlResult');
@@ -365,8 +637,957 @@ async function aiRewrite(cmd){ const slot=keyForRole('writer'); if(!slot)return;
    saveProject();render();toast('AI 改稿完成，已保留可再手動改'); }
   catch(e){ toast(t('error')+': '+e.message+'（已保留原版）'); } }); }
 
+
+/* ---------- Series: dashboard, episode plan, bible ---------- */
+function openEpisode(i){ const ep=project.series.episodes[i]; if(!ep)return;
+ syncEpisode(); project.currentEpisodeId=ep.id; project.duration=ep.estDuration||project.duration;
+ project.scenes=(ep.scenes&&ep.scenes.length)?JSON.parse(JSON.stringify(ep.scenes))
+   :C.episodeScriptSkeleton(ep,{characters:project.characters});
+ ep.scenes=project.scenes; if(ep.status==='todo')ep.status='script';
+ saveProject(); studioTab='script'; render();
+ toast('已開啟第 '+ep.index+' 集《'+ep.title+'》，劇本／分鏡／樣片流程同單集一樣，資產跨集共用'); }
+function tabSeries(el){ const p=project; if(p.kind!=='series'||!p.series){
+   el.innerHTML='<div class="card"><p>呢個係單集項目。</p></div>'; return; }
+ const st=C.seriesStats(p.series); const issues=C.continuityCheck(p.series,p.characters);
+ el.innerHTML=`<div class="card"><h2>📚 ${t('seriesDashboard')}</h2>
+ ${specialGuideHtml('novel-series')}
+ <div class="row"><span>集數隨時加減（自動重排，唔使重做）：</span>
+ <button class="btn small secondary" id="epMinus">－ 減一集</button>
+ <strong>${p.series.episodes.length} 集</strong>
+ <button class="btn small secondary" id="epPlus">＋ 加一集</button></div>
+ <div class="grid">
+  <div class="why" style="margin:0"><strong>${st.total} ${t('episodesUnit')}</strong><br><span class="muted small">總集數${p.series.cadence?' · 節奏 '+esc(p.series.cadence):''}</span></div>
+  <div class="why" style="margin:0"><strong>${st.progress}%</strong><br><span class="muted small">完成 ${st.done}/${st.total} 集</span></div>
+  <div class="why" style="margin:0"><strong>${Math.round(st.totalDuration/60*10)/10} 分鐘</strong><br><span class="muted small">全系列總時長 · 約 ${st.totalShots} 鏡</span></div>
+  <div class="why" style="margin:0"><strong>${C.EP_STATUS.map(x=>C.EP_STATUS_ZH[x]+' '+st.byStatus[x]).join(' · ')}</strong><br><span class="muted small">逐集狀態一覽</span></div>
+ </div>
+ <div class="progress" aria-hidden="true"><i style="width:${st.progress}%"></i></div>
+ <h3>🔍 ${t('continuity')}</h3>
+ <div class="timeline">${issues.map(x=>`<div>${x.level==='ok'?'✅':x.level==='warn'?'⚠️':'ℹ️'} ${esc(x.msg)}</div>`).join('')}</div>
+ <h3>⬇ ${t('seriesExport')}</h3>
+ <div class="row">
+  <button class="btn small" id="seScripts">全系列劇本包 .md</button>
+  <button class="btn small secondary" id="seCsv">分集表 CSV</button>
+  <button class="btn small secondary" id="seJson">系列項目 JSON（剔除 Key）</button>
+  <button class="btn small secondary" id="sePrompts">逐集提示詞包 .txt</button>
+  <label class="btn small secondary" style="cursor:pointer">匯入系列 JSON 還原
+  <input type="file" id="seImport" accept="application/json" class="sr"></label></div>
+ <details><summary>📖 重新分集（貼上／匯入小說，本機處理）</summary>
+  <p class="small muted">⚖️ ${t('copyrightNote')}</p>
+  <label class="field"><span>小說原文（只存本機）</span><textarea id="reNovel">${esc(p.series.sourceText||'')}</textarea></label>
+  <div class="three">
+  <label class="field"><span>分集方法</span><select id="reMethod">
+   <option value="chapters">按章節分集</option><option value="duration">按時長平均分（唔切斷句）</option></select></label>
+  <label class="field"><span>集數（0＝建議）</span><input type="number" id="reCount" min="0" max="200" value="0"></label>
+  <label class="field"><span>匯入 .txt／.md</span><input type="file" id="reFile" accept=".txt,.md,text/plain"></label></div>
+  <div class="estimate" id="reStats"></div>
+  <button class="btn small" id="rePlan">重新分集（會取代現有分集表）</button></details>
+ </div>
+ <div class="card"><h2>🗂 ${t('episodePlan')}</h2>
+ <p class="muted small">可拖拉或用 ↑↓ 調序；合併／拆分即時本機執行；逐集開製作入返劇本→分鏡→樣片流程。</p>
+ <div class="row"><button class="btn small" id="epAdd">＋ 加一集</button></div>
+ ${p.series.episodes.map((ep,i)=>`<div class="shot" draggable="true" data-ep-card="${i}">
+  <div class="shot-head"><strong>⠿ ${t('episode',{a:ep.index})}《${esc(ep.title)}》</strong>
+  <span class="badge ${ep.status==='done'?'good':ep.status==='todo'?'':'warm'}">${esc(C.EP_STATUS_ZH[ep.status]||ep.status)} · 約 ${ep.estShots} 鏡 · ${ep.estDuration}${t('seconds')}</span></div>
+  <p class="small muted">原文章節：${esc((ep.sourceRange||{}).label||'')}（${(ep.sourceRange||{}).charCount||0} 字）</p>
+  <div class="two">
+  <label class="field"><span>集名</span><input type="text" data-ep-title="${i}" value="${esc(ep.title)}"></label>
+  <label class="field"><span>製作狀態</span><select data-ep-status="${i}">${C.EP_STATUS.map(x=>
+    `<option value="${x}" ${ep.status===x?'selected':''}>${C.EP_STATUS_ZH[x]}</option>`).join('')}</select></label></div>
+  <label class="field"><span>梗概</span><textarea data-ep-syn="${i}">${esc(ep.synopsis||'')}</textarea></label>
+  <div class="two">
+  <label class="field"><span>開場鈎子</span><input type="text" data-ep-hook="${i}" value="${esc(ep.hook||'')}"></label>
+  <label class="field"><span>結尾懸念 cliffhanger</span><input type="text" data-ep-cliff="${i}" value="${esc(ep.cliffhanger||'')}"></label>
+  <label class="field"><span>上集回顧一句</span><input type="text" data-ep-recap="${i}" value="${esc(ep.recap||'')}"></label>
+  <label class="field"><span>下集預告一句</span><input type="text" data-ep-next="${i}" value="${esc(ep.nextPreview||'')}"></label></div>
+  <div class="row">
+   <button class="btn small" data-ep-open="${i}">🎬 ${t('openEpisode')}</button>
+   <button class="btn small secondary" data-ep-up="${i}" aria-label="上移">↑</button>
+   <button class="btn small secondary" data-ep-down="${i}" aria-label="下移">↓</button>
+   <button class="btn small secondary" data-ep-merge="${i}" ${i>=p.series.episodes.length-1?'disabled':''}>合併下一集</button>
+   <button class="btn small secondary" data-ep-split="${i}">拆分呢集</button>
+   <button class="btn small danger" data-ep-del="${i}">${t('delete')}</button>
+  </div></div>`).join('')}
+ </div>${adSlot()}`;
+ bindAd();
+ const eps=()=>project.series.episodes;
+ const bindEp=(attr,field)=>$$('#tabBody ['+attr+']').forEach(inp=>inp.onchange=()=>{
+   eps()[Number(inp.getAttribute(attr))][field]=inp.value;saveProject();});
+ bindEp('data-ep-title','title');bindEp('data-ep-syn','synopsis');bindEp('data-ep-hook','hook');
+ bindEp('data-ep-cliff','cliffhanger');bindEp('data-ep-recap','recap');bindEp('data-ep-next','nextPreview');
+ $$('#tabBody [data-ep-status]').forEach(sel=>sel.onchange=()=>{
+   eps()[Number(sel.dataset.epStatus)].status=sel.value;saveProject();render();});
+ $$('#tabBody [data-ep-open]').forEach(b=>b.onclick=()=>openEpisode(Number(b.dataset.epOpen)));
+ $$('#tabBody [data-ep-up]').forEach(b=>b.onclick=()=>{project.series.episodes=C.moveEpisode(eps(),Number(b.dataset.epUp),-1);saveProject();render();});
+ $$('#tabBody [data-ep-down]').forEach(b=>b.onclick=()=>{project.series.episodes=C.moveEpisode(eps(),Number(b.dataset.epDown),1);saveProject();render();});
+ $$('#tabBody [data-ep-merge]').forEach(b=>b.onclick=()=>{project.series.episodes=C.mergeEpisodes(eps(),Number(b.dataset.epMerge));saveProject();render();toast('已合併');});
+ $$('#tabBody [data-ep-split]').forEach(b=>b.onclick=()=>{const before=eps().length;
+   project.series.episodes=C.splitEpisode(eps(),Number(b.dataset.epSplit));saveProject();render();
+   toast(eps().length>before?'已拆分':'呢集原文太短，拆唔到');});
+ $$('#tabBody [data-ep-del]').forEach(b=>b.onclick=()=>{if(eps().length<=1){toast('至少保留一集');return;}
+   if(confirm('刪除呢集？')){eps().splice(Number(b.dataset.epDel),1);
+     project.series.episodes=C.moveEpisode(eps(),0,0);saveProject();render();}});
+ $$('#tabBody [data-ep-card]').forEach(card=>{
+   card.addEventListener('dragstart',e=>e.dataTransfer.setData('text/plain',card.dataset.epCard));
+   card.addEventListener('dragover',e=>e.preventDefault());
+   card.addEventListener('drop',e=>{e.preventDefault();
+     const from=Number(e.dataTransfer.getData('text/plain')),to=Number(card.dataset.epCard);
+     if(from===to||isNaN(from))return; const arr=eps(); const [mv]=arr.splice(from,1); arr.splice(to,0,mv);
+     project.series.episodes=C.moveEpisode(arr,0,0);saveProject();render();});});
+ const resizeEps=n=>{const r=C.resizeEpisodes(eps(),n);project.series.episodes=r.episodes;
+   saveProject();render();toast(r.plain);};
+ const epP=$('#epPlus'); if(epP)epP.onclick=()=>resizeEps(eps().length+1);
+ const epM=$('#epMinus'); if(epM)epM.onclick=()=>{if(eps().length<=1){toast('至少保留一集');return;}
+   if(confirm('減一集會移除最後一集，分集表自動重排。確定？'))resizeEps(eps().length-1);};
+ bindSpecialGuides();
+ $('#epAdd').onclick=()=>{const n=eps().length+1;
+   eps().push(C.makeEpisodes(['第 '+n+' 集大綱：新一集故事。'],{episodeDuration:p.duration})[0]);
+   project.series.episodes=C.moveEpisode(eps(),0,0);saveProject();render();};
+ const fname=(p.title||'anistage-series');
+ $('#seScripts').onclick=()=>downloadText(fname+'-series-scripts.md',C.buildSeriesScriptPack(p),'text/markdown;charset=utf-8');
+ $('#seCsv').onclick=()=>downloadText(fname+'-episodes.csv',C.buildSeriesCsv(p.series),'text/csv;charset=utf-8');
+ $('#seJson').onclick=()=>{store.set('lastBackup',Date.now());
+   downloadText(fname+'-series.json',C.exportSeriesJson(p),'application/json');};
+ $('#sePrompts').onclick=()=>downloadText(fname+'-series-prompts.txt',C.buildSeriesPromptPack(p,allAssets()));
+ const sei=$('#seImport'); if(sei)sei.onchange=()=>{const f=sei.files[0];if(!f)return;
+   f.text().then(txt=>{try{const j=JSON.parse(txt);
+     if(!j.series||!j.series.episodes)throw new Error('唔係系列 JSON');
+     j.id='p'+Date.now(); project=Object.assign(defaultDraft(),C.stripSecrets(j));
+     project.currentEpisodeId=project.series.episodes[0].id;
+     project.scenes=project.series.episodes[0].scenes||[];
+     saveProject();studioTab='series';render();toast('系列已還原（Key 已剔除）');
+   }catch(e){toast(t('error')+': '+e.message);}});};
+ const reStats=()=>{const txt=$('#reNovel').value;const sug=C.suggestEpisodes(txt,p.duration);
+   $('#reStats').textContent='📊 原文 '+sug.totalChars+' 字 · 辨識 '+C.detectChapters(txt).length+
+   ' 章 · 每集約 '+sug.charsPerEpisode+' 字 · 建議約 '+sug.suggested+' 集。'+sug.assumption;};
+ reStats(); $('#reNovel').oninput=reStats;
+ const rf=$('#reFile'); if(rf)rf.onchange=()=>{const f=rf.files[0];if(!f)return;
+   f.text().then(txt=>{$('#reNovel').value=txt;reStats();toast('已匯入本機，唔上傳');});};
+ $('#rePlan').onclick=()=>{const txt=$('#reNovel').value.trim();
+   if(!txt){toast('先貼上或匯入小說原文');return;}
+   if(!confirm('重新分集會取代現有分集表同逐集劇本，確定？'))return;
+   const plan=C.planEpisodes(txt,{episodeDuration:p.duration,
+     episodeCount:Number($('#reCount').value)||0,method:$('#reMethod').value});
+   p.series.episodes=plan.episodes; p.series.sourceText=txt; p.series.splitMethod=$('#reMethod').value;
+   p.currentEpisodeId=plan.episodes[0].id;
+   p.scenes=C.episodeScriptSkeleton(plan.episodes[0],{characters:p.characters});
+   plan.episodes[0].scenes=p.scenes; plan.episodes[0].status='script';
+   saveProject();render();toast('已重新分做 '+plan.episodes.length+' 集');};
+}
+function tabBible(el){ const p=project; if(p.kind!=='series'||!p.series){
+   el.innerHTML='<div class="card"><p>呢個係單集項目。</p></div>'; return; }
+ const b=p.series.bible||(p.series.bible={logline:'',world:'',timeline:[],foreshadows:[]});
+ el.innerHTML=`<div class="card"><h2>📖 ${t('tabBible')} Series Bible</h2>
+ <p class="muted small">全劇共用設定：改角色外貌／服裝／聲線前，系統會提示影響邊幾集；資產庫 @引用跨集鎖定。</p>
+ <label class="field"><span>全劇梗概</span><textarea id="bbLogline">${esc(b.logline||'')}</textarea></label>
+ <label class="field"><span>世界觀</span><textarea id="bbWorld" placeholder="時代、地點、規則、禁忌…">${esc(b.world||'')}</textarea></label>
+ <label class="field"><span>時間線（一行一件事）</span><textarea id="bbTimeline">${esc((b.timeline||[]).join('\n'))}</textarea></label>
+ <h3>👤 角色表（跨集鎖定）</h3>
+ ${(p.characters||[]).map(c=>{const aff=C.affectedEpisodes(p.series,c.name);
+   return `<div class="shot"><strong>@${esc(c.name)}</strong>
+   <span class="badge">${aff.length?'出現於第 '+aff.join('、')+' 集':'未喺分集出現'}</span>
+   <p class="small muted">外貌：${esc(c.appearance||'—')} · 服裝：${esc(c.outfit||'—')} · 聲線：${esc(c.voice||'未設定')} · 🔒 ${esc(c.locked||'—')}</p></div>`;}).join('')}
+ <div class="row"><button class="btn small secondary" id="bbAssets">去資產庫改角色／場景／道具</button></div>
+ <h3>🏞 場景／道具</h3>
+ <p class="small">${(p.assets||[]).map(a=>'@'+esc(a.name)).join('、')||'未有，去資產庫加。'}</p>
+ <h3>🧵 ${t('foreshadow')}</h3>
+ ${(b.foreshadows||[]).map((f,i)=>`<div class="shot"><div class="two">
+   <label class="field"><span>伏筆內容</span><input type="text" data-f-text="${i}" value="${esc(f.text||'')}"></label>
+   <label class="field"><span>狀態</span><select data-f-status="${i}">${[['planned','已規劃'],['planted','已埋下'],['paid','已回收']].map(o=>
+     `<option value="${o[0]}" ${f.status===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label>
+   <label class="field"><span>埋下集數</span><input type="number" min="1" data-f-planted="${i}" value="${f.plantedEp||''}"></label>
+   <label class="field"><span>回收集數</span><input type="number" min="1" data-f-payoff="${i}" value="${f.payoffEp||''}"></label></div>
+   <button class="btn small danger" data-f-del="${i}">${t('delete')}</button></div>`).join('')}
+ <div class="row"><button class="btn small" id="fAdd">＋ 加伏筆</button>
+ <button class="btn small secondary" id="bbSave">${t('save')}</button></div>
+ <div class="timeline" style="margin-top:14px">${C.continuityCheck(p.series,p.characters)
+   .map(x=>`<div>${x.level==='ok'?'✅':x.level==='warn'?'⚠️':'ℹ️'} ${esc(x.msg)}</div>`).join('')}</div>
+ </div>`;
+ const saveBible=()=>{b.logline=$('#bbLogline').value;b.world=$('#bbWorld').value;
+   b.timeline=$('#bbTimeline').value.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+   saveProject();};
+ $('#bbSave').onclick=()=>{saveBible();render();toast(t('saved'));};
+ $('#bbAssets').onclick=()=>{saveBible();studioTab='assets';render();};
+ const bindF=(attr,field,num)=>$$('#tabBody ['+attr+']').forEach(inp=>inp.onchange=()=>{
+   b.foreshadows[Number(inp.getAttribute(attr))][field]=num?Number(inp.value)||null:inp.value;saveProject();});
+ bindF('data-f-text','text');bindF('data-f-status','status');
+ bindF('data-f-planted','plantedEp',true);bindF('data-f-payoff','payoffEp',true);
+ $$('#tabBody [data-f-del]').forEach(btn=>btn.onclick=()=>{
+   b.foreshadows.splice(Number(btn.dataset.fDel),1);saveProject();render();});
+ $('#fAdd').onclick=()=>{saveBible();b.foreshadows.push({id:'f'+Date.now(),text:'新伏筆',plantedEp:1,payoffEp:null,status:'planned'});
+   saveProject();render();};
+}
+
+
+/* ---------- Script rewrite centre (single + per-episode) ---------- */
+function rewriteContext(){ const ep=(project.kind==='series')?currentEpisode():null;
+ return {ep,foreshadows:ep&&project.series.bible?(project.series.bible.foreshadows||[]):[],
+   label:ep?('第 '+ep.index+' 集《'+ep.title+'》'):'單集劇本'}; }
+function backupScript(label){ project.scriptHistory=C.pushScriptVersion(
+  project.scriptHistory||[],project.scenes,label); }
+function tabRewrite(el){ const p=project; const ctx=rewriteContext();
+ const rs=rewriteState; const est=C.estimateScriptDuration(p.scenes);
+ el.innerHTML=`<div class="card"><h2>✍️ ${t('rewriteTitle')}</h2>${specialGuideHtml('rewrite')}
+ <p class="muted">${t('rewriteNote')}</p>
+ <div class="why">📺 而家改寫緊：<strong>${esc(ctx.label)}</strong> · ${p.scenes.length} 場 ·
+ 估計時長 ${est.estDuration} 秒（分鏡 ${est.planned} 秒／對白朗讀約 ${est.spokenSec} 秒）· 約 ${est.estShots} 鏡<br>
+ <span class="small muted">${esc(est.note)}</span></div>
+ <h3>改寫模式</h3>
+ <div class="choice-grid" role="group" aria-label="改寫模式">${C.REWRITE_MODES.map(m=>
+  `<button class="choice" data-rw-mode="${m.id}" aria-pressed="${rs.mode===m.id}">
+   <strong>${esc(m.zh)}</strong><span class="muted small">${m.ai?'需要 AI（自己 Key／本地 Agent）':'本機規則可用，AI 可加強'}</span></button>`).join('')}</div>
+ <div class="two">
+ <label class="field"><span>目標時長秒數（縮短／擴寫參考）</span>
+ <input type="number" id="rwTarget" min="5" max="1800" value="${rs.targetDuration}"></label>
+ <div class="field"><span>鎖定選項（改寫唔准郁）</span>
+ <div class="switch-row">
+ ${[['plot','保留劇情走向'],['characters','角色名／性格'],['foreshadow','伏筆'],['verbatim','經文／原句鎖定段']].map(o=>
+  `<label><input type="checkbox" data-rw-lock="${o[0]}" ${rs.locks[o[0]]?'checked':''}> ${o[1]}</label>`).join('')}
+ </div></div></div>
+ <p class="small muted">逐段鎖定：喺下面每場勾「🔒 鎖定呢段」，經文或原句就一字不改。</p>
+ <div class="timeline">${p.scenes.map((sc,i)=>`<div>
+  <label class="row" style="justify-content:space-between"><span><strong>第 ${sc.index} 場</strong> · ${esc((sc.dialogue||sc.action||'').slice(0,60))}</span>
+  <span><input type="checkbox" data-rw-seglock="${i}" ${sc.locked?'checked':''} style="width:22px;height:22px"> 🔒 鎖定呢段</span></label></div>`).join('')}</div>
+ <div class="row">
+  <button class="btn" id="rwLocal">🧩 本機改寫（免費，唔使 Key）</button>
+  <button class="btn secondary" id="rwAI">✨ AI 改寫（自己 Key／本地 Agent）</button>
+ </div>
+ <p class="small muted">⚖️ ${t('rewriteCopyright')} AI 改寫傳送前預覽，失敗保留原文；本地 Agent 優先（私隱）。</p>
+ <div id="rwResult">${rs.proposals?rewriteDiffHtml():''}</div>
+ <h3>🕘 版本歷史（改寫前自動備份）</h3>
+ ${(p.scriptHistory||[]).length?(p.scriptHistory||[]).map(v=>`<div class="shot">
+   <div class="shot-head"><strong>${esc(v.label)}</strong>
+   <span class="badge">${esc(v.at.slice(0,16).replace('T',' '))} · ${v.scenes.length} 場</span></div>
+   <button class="btn small secondary" data-rw-restore="${v.id}">回復呢個版本</button></div>`).join('')
+  :'<p class="muted small">未有備份版本；第一次改寫前會自動備份。</p>'}
+ </div>${adSlot()}`;
+ bindAd();
+ $$('#tabBody [data-rw-mode]').forEach(b=>b.onclick=()=>{rs.mode=b.dataset.rwMode;render();});
+ $$('#tabBody [data-rw-lock]').forEach(c=>c.onchange=()=>{rs.locks[c.dataset.rwLock]=c.checked;});
+ $$('#tabBody [data-rw-seglock]').forEach(c=>c.onchange=()=>{
+   project.scenes[Number(c.dataset.rwSeglock)].locked=c.checked;saveProject();
+   toast(c.checked?'呢段已鎖定，改寫唔會郁':'已解除鎖定');});
+ $('#rwTarget').onchange=e=>{rs.targetDuration=Number(e.target.value)||60;};
+ const collectLocks=()=>{rs.targetDuration=Number($('#rwTarget').value)||60;};
+ $('#rwLocal').onclick=()=>{collectLocks();backupScript('改寫前自動備份（'+rs.mode+'）');
+   const r=C.rewriteSegmentsLocal(project.scenes,rs.mode,
+     {locks:rs.locks,targetDuration:rs.targetDuration,characters:project.characters,
+      foreshadows:ctx.foreshadows,variant:rs.variant});
+   rs.proposals=r.proposals;rs.warnings=r.warnings;rs.estBefore=r.estBefore;rs.estAfter=r.estAfter;
+   rs.decisions={};saveProject();render();
+   toast('本機改寫完成，逐段對照接受／拒絕先套用');};
+ $('#rwAI').onclick=()=>{collectLocks();const slot=keyForRole('writer');
+   if(!slot){toast('未設定編劇 Agent：去 AI Key 中心加本地 Agent（私隱優先）或免費 Key，或者用本機改寫');
+     nav('keys');return;}
+   const isLocal=/localhost|127\.0\.0\.1|192\.168\.|10\./.test(slot.base||'');
+   const payload=C.buildRewritePrompt(project.scenes,rs.mode,
+     {locks:rs.locks,targetDuration:rs.targetDuration,characters:project.characters,
+      foreshadows:ctx.foreshadows});
+   confirmSend((isLocal?'🔒 本地 Agent：內容唔離開你部機／屋企網絡。\n':'⚠️ 雲端 Agent：以下劇本會傳去你揀嘅供應商，請確認你有權使用。\n')+payload,
+   async()=>{backupScript('AI 改寫前自動備份（'+rs.mode+'）');toast(t('loading'));
+     try{const out=await aiChat(slot,'你係香港動畫編劇改寫助手，嚴格遵守鎖定要求，逐段輸出 JSON。',payload);
+       rs.proposals=C.parseRewriteResponse(out,project.scenes);
+       rs.warnings=C.checkRewriteLocks(project.scenes,rs.proposals,rs.locks,project.characters,ctx.foreshadows);
+       rs.estBefore=C.estimateScriptDuration(project.scenes);
+       rs.estAfter=C.estimateScriptDuration(rs.proposals.map(x=>x.after));
+       rs.decisions={};logUsage({provider:slot.provider,task:'劇本改寫',ok:true,estCost:slot.unitPrice||0});
+       saveProject();render();toast('AI 改寫完成，逐段確認先套用');}
+     catch(e){logUsage({provider:slot.provider,task:'劇本改寫',ok:false,estCost:0});
+       toast(t('error')+': '+e.message+'（已保留原文同備份）');}});};
+ bindRewriteDiff();
+ $$('#tabBody [data-rw-restore]').forEach(b=>b.onclick=()=>{
+   const scenes=C.restoreScriptVersion(project.scriptHistory,b.dataset.rwRestore);
+   if(!scenes){toast('搵唔到呢個版本');return;}
+   backupScript('回復版本前自動備份');
+   project.scenes=scenes;rs.proposals=null;saveProject();render();
+   toast('已回復版本，分鏡同步更新');});
+}
+function rewriteDiffHtml(){ const rs=rewriteState;
+ return `<h3>🔍 逐段對照（原文 vs 改寫版）</h3>
+ ${rs.estBefore?`<div class="estimate">⏱ 改寫前估計 ${rs.estBefore.estDuration} 秒／約 ${rs.estBefore.estShots} 鏡
+ → 改寫後（全部接受）估計 ${rs.estAfter.estDuration} 秒／約 ${rs.estAfter.estShots} 鏡。
+ 套用後分鏡秒數同提示詞即時同步。</div>`:''}
+ ${(rs.warnings||[]).map(w=>`<div class="why">⚠️ ${esc(w)}</div>`).join('')}
+ ${rs.proposals.map(pr=>{const d=C.diffSegment(pr.before,pr.after);
+   const decision=rs.decisions[pr.id]||'pending';
+   return `<div class="shot"><div class="shot-head">
+   <strong>第 ${pr.index} 段${pr.isNew?'（續寫新增）':''}</strong>
+   <span class="badge ${decision==='accept'?'good':decision==='reject'?'':'warm'}">
+   ${decision==='accept'?'✅ 已接受':decision==='reject'?'↩️ 已拒絕':d.changed?'待確認':'無改動'}</span></div>
+   <p class="small muted">${esc(pr.note||'')}</p>
+   <div class="two">
+    <div><strong>原文</strong>${pr.before?`<pre class="prompt">動作：${esc(pr.before.action||'')}
+對白：${esc(pr.before.dialogue||'（無）')}
+秒數：${pr.before.seconds}</pre>`:'<pre class="prompt">（新增段落）</pre>'}</div>
+    <div><strong>改寫版</strong><pre class="prompt">動作：${esc(pr.after.action||'')}
+對白：${esc(pr.after.dialogue||'（無）')}
+秒數：${pr.after.seconds}</pre></div>
+   </div>
+   <div class="row">
+    <button class="btn small" data-rw-accept="${pr.id}">✅ 接受呢段</button>
+    <button class="btn small secondary" data-rw-reject="${pr.id}">↩️ 拒絕呢段</button>
+    <button class="btn small secondary" data-rw-redo="${pr.index-1}">🔁 再改一次</button>
+   </div></div>`;}).join('')}
+ <div class="row">
+  <button class="btn small secondary" id="rwAcceptAll">全部接受（逐段已對照）</button>
+  <button class="btn small secondary" id="rwRejectAll">全部拒絕</button>
+  <button class="btn warm" id="rwApply">套用已接受段落</button>
+ </div>`; }
+function bindRewriteDiff(){ const rs=rewriteState; if(!rs.proposals)return;
+ $$('#tabBody [data-rw-accept]').forEach(b=>b.onclick=()=>{rs.decisions[b.dataset.rwAccept]='accept';render();});
+ $$('#tabBody [data-rw-reject]').forEach(b=>b.onclick=()=>{rs.decisions[b.dataset.rwReject]='reject';render();});
+ $$('#tabBody [data-rw-redo]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.rwRedo);
+   rs.variant=(rs.variant||0)+1;
+   const scene=project.scenes[i]||rs.proposals[i].before;
+   if(!scene){toast('續寫段請拒絕後再生成');return;}
+   const r=C.rewriteSegmentsLocal([scene],rs.mode,{locks:rs.locks,
+     targetDuration:rs.targetDuration,characters:project.characters,
+     foreshadows:rewriteContext().foreshadows,variant:rs.variant});
+   const np=r.proposals[0]; np.id=rs.proposals[i].id; np.index=rs.proposals[i].index;
+   rs.proposals[i]=np; delete rs.decisions[np.id]; render();toast('呢段已再改一次');});
+ const aa=$('#rwAcceptAll'); if(aa)aa.onclick=()=>{rs.proposals.forEach(pr=>rs.decisions[pr.id]='accept');render();};
+ const ra=$('#rwRejectAll'); if(ra)ra.onclick=()=>{rs.proposals.forEach(pr=>rs.decisions[pr.id]='reject');render();};
+ const ap=$('#rwApply'); if(ap)ap.onclick=()=>{
+   const accepted=rs.proposals.filter(pr=>rs.decisions[pr.id]==='accept').length;
+   if(!accepted){toast('未接受任何段落，唔會覆蓋原文');return;}
+   backupScript('套用改寫前自動備份');
+   project.scenes=C.applyRewriteDecisions(project.scenes,rs.proposals,rs.decisions);
+   const est=C.estimateScriptDuration(project.scenes);
+   project.duration=Math.max(5,Math.round(est.planned));
+   rs.proposals=null;rs.decisions={};saveProject();studioTab='board';render();
+   toast('已套用 '+accepted+' 段，分鏡同提示詞已同步；估計 '+est.estDuration+' 秒／約 '+est.estShots+' 鏡');};
+}
+
+
+/* ---------- Multi-language versions ---------- */
+function langScopeKey(p){ const ep=(p.kind==='series'&&p.series)?
+  (p.series.episodes||[]).find(e=>e.id===p.currentEpisodeId):null;
+ return ep?ep.id:'single'; }
+function ensureLanguages(){ if(!project.languages)
+  project.languages={main:'yue-HK',versions:{}};
+ return project.languages; }
+function langEpData(code,create){ const langs=ensureLanguages();
+ const scope=langScopeKey(project);
+ if(!langs.versions[code]){ if(!create)return null;
+   langs.versions[code]={code,episodes:{}}; }
+ const ver=langs.versions[code];
+ if(!ver.episodes[scope]){ if(!create)return null;
+   const ep=currentEpisode();
+   ver.episodes[scope]={title:ep?ep.title:(project.title||''),coverTitle:project.title||'',
+     publishCopy:'',lines:C.deriveLanguageLines(project.scenes,code),
+     qc:{listened:false,sync:false,locale:false},done:false,voiceName:''}; }
+ return ver.episodes[scope]; }
+function speakLine(text,code,voiceName){ try{ speechSynthesis.cancel();
+ const u=new SpeechSynthesisUtterance(text);
+ const voices=speechSynthesis.getVoices();
+ const matched=C.voicesForLang(voices.map(v=>({name:v.name,lang:v.lang})),code);
+ const chosen=voices.find(v=>v.name===voiceName)||
+   voices.find(v=>matched.some(m=>m.name===v.name));
+ if(chosen)u.voice=chosen; u.lang=C.langPreset(code).ttsLang; u.rate=0.95;
+ speechSynthesis.speak(u);
+ if(!chosen)toast('⚠️ 呢部裝置本機冇 '+code+' 聲線，已用預設聲試聽；正式配音請外接自己 Key／本地 TTS，唔好信檔名標示語言');
+ }catch(e){toast(t('error'));} }
+function tabLanguages(el){ const p=project; const langs=ensureLanguages();
+ const ep=currentEpisode(); const scopeLabel=ep?('第 '+ep.index+' 集《'+ep.title+'》'):'單集';
+ const codes=Object.keys(langs.versions);
+ const voices=('speechSynthesis' in window)?speechSynthesis.getVoices():[];
+ el.innerHTML=`<div class="card"><h2>🌍 ${t('languagesTitle')}</h2>${specialGuideHtml('languages')}
+ <p class="muted">${t('languagesNote')}</p>
+ <div class="why">🎬 而家處理緊：<strong>${esc(scopeLabel)}</strong> · 畫面／分鏡共用，唔使重做。
+ 本地化改寫唔係直譯：逐版調整用字口音，逐句對照主版，未翻譯同過長句會標記。</div>
+ <div class="two">
+ <label class="field"><span>主語言</span><select id="langMain">
+ ${C.LANG_VERSIONS.map(l=>`<option value="${l.code}" ${langs.main===l.code?'selected':''}>${esc(l.zh)} ${l.code}</option>`).join('')}
+ </select></label>
+ <div class="field"><span>加語言版本</span><div class="row">
+ ${C.LANG_VERSIONS.map(l=>`<button class="btn small ${langs.versions[l.code]?'secondary':''}" data-lang-add="${l.code}">
+  ${langs.versions[l.code]?'✓ ':''}${esc(l.zh)}</button>`).join('')}</div></div></div>
+ <div class="row"><input type="text" id="langCustomCode" placeholder="自訂語言代碼，例如 ja-JP" style="flex:1;min-width:180px">
+ <button class="btn small secondary" id="langCustomAdd">加自訂語言（進階）</button>
+ <button class="btn small" id="langBatch">📦 全系列按語言批量匯出包 ZIP</button></div>
+ <p class="small muted">匯出命名：EP01_yue-HK.mp4、EP01_zh-CN-subtitles.srt、EP01_zh-TW-cover.png、EP01_en-publish.txt。
+ 語言 QC 要逐版聽清語言啱唔啱、字幕同步、用字地區化，打勾先可以標完成——唔信檔名標示。</p>
+ ${codes.length?codes.map(code=>langVersionHtml(code,voices)).join('')
+  :'<p class="muted">未有語言版本，撳上面加廣東話／普通話／台灣繁體／英文版。</p>'}
+ </div>${adSlot()}`;
+ bindAd();
+ $('#langMain').onchange=e=>{langs.main=e.target.value;saveProject();render();};
+ $$('#tabBody [data-lang-add]').forEach(b=>b.onclick=()=>{
+   langEpData(b.dataset.langAdd,true);saveProject();render();
+   toast('已衍生 '+b.dataset.langAdd+' 版（本機本地化，英文／自訂要 AI 或手動翻譯）');});
+ $('#langCustomAdd').onclick=()=>{const code=$('#langCustomCode').value.trim();
+   if(!/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(code)){toast('語言代碼格式例如 ja-JP、ko-KR');return;}
+   langEpData(code,true);saveProject();render();};
+ $('#langBatch').onclick=()=>exportLanguageBatch();
+ codes.forEach(code=>bindLangVersion(code));
+}
+function langVersionHtml(code,voices){ const data=langEpData(code,false);
+ if(!data)return ''; const preset=C.langPreset(code);
+ const check=C.checkLanguageLines(data.lines,code);
+ const matched=C.voicesForLang(voices.map(v=>({name:v.name,lang:v.lang})),code);
+ const ep=currentEpisode();
+ return `<div class="shot"><div class="shot-head">
+ <strong>🌐 ${esc(preset.zh)} ${esc(code)}</strong>
+ <span class="badge ${data.done?'good':check.ready?'warm':''}">${data.done?'✅ QC 完成':check.ready?'待 QC 打勾':'未翻譯 '+check.untranslated+' 句 · 警告 '+check.warnings}</span></div>
+ <div class="three">
+ <label class="field"><span>集名（呢版）</span><input type="text" data-lv-title="${code}" value="${esc(data.title||'')}"></label>
+ <label class="field"><span>封面標題</span><input type="text" data-lv-cover="${code}" value="${esc(data.coverTitle||'')}"></label>
+ <label class="field"><span>TTS 聲線（本機按語言篩選）</span><select data-lv-voice="${code}">
+  <option value="">自動${matched.length?'（本機有 '+matched.length+' 把啱語言聲線）':'（⚠️ 本機無啱語言聲線，要外接）'}</option>
+  ${matched.map(v=>`<option value="${esc(v.name)}" ${data.voiceName===v.name?'selected':''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('')}
+ </select></label></div>
+ <label class="field"><span>發布文案（呢版）</span><textarea data-lv-publish="${code}" placeholder="標題、描述、標籤…">${esc(data.publishCopy||'')}</textarea></label>
+ <p class="small muted">${matched.length?'🔊 本機有啱語言聲線，可逐句試聽。':'⚠️ 誠實標示：呢部裝置本機無 '+esc(code)+' 聲線，正式配音要用自己 Key／本地 TTS 交接，唔好扮有。'}
+ 對口型只做交接提示（附對白音檔俾支援口型平台），本平台唔扮做到對口型。</p>
+ ${check.issues.length?`<div class="timeline">${check.issues.map(x=>`<div>⚠️ ${esc(x.msg)}</div>`).join('')}</div>`:''}
+ <div class="row">
+  <button class="btn small" data-lv-derive="${code}">🧩 本機本地化衍生</button>
+  <button class="btn small secondary" data-lv-ai="${code}">✨ AI 本地化改寫</button>
+  <button class="btn small secondary" data-lv-srt="${code}">⬇ SRT</button>
+  <button class="btn small secondary" data-lv-vtt="${code}">⬇ VTT</button>
+  <button class="btn small secondary" data-lv-bi="${code}">⬇ 雙語字幕（主+呢版）</button>
+  <button class="btn small secondary" data-lv-burn="${code}">🎬 燒入字幕樣片（呢版）</button>
+  <button class="btn small secondary" data-lv-pack="${code}">📦 呢版成包 ZIP</button>
+ </div>
+ <details ${check.untranslated?'open':''}><summary>逐句對照主版（${data.lines.length} 句）</summary>
+ ${data.lines.map((line,i)=>{const li=check.issues.filter(x=>x.index===line.index);
+   return `<div class="shot" style="margin:10px 0">
+   <div class="shot-head"><strong>第 ${line.index} 句</strong>
+   ${line.untranslated?'<span class="badge warm">未翻譯</span>':''}
+   ${li.map(x=>'<span class="badge warm">'+esc(x.type)+'</span>').join('')}</div>
+   <p class="small muted">主版：${esc(line.sourceDialogue||'（無對白）')}</p>
+   <div class="two">
+   <label class="field"><span>對白／旁白（${esc(code)}）</span>
+   <input type="text" data-lv-dia="${code}:${i}" value="${esc(line.dialogue||'')}"></label>
+   <label class="field"><span>字幕（建議 ≤${preset.subtitleMax} 字）</span>
+   <input type="text" data-lv-sub="${code}:${i}" value="${esc(line.subtitle||'')}"></label></div>
+   <button class="btn small secondary" data-lv-speak="${code}:${i}">🔊 逐句試聽</button>
+   </div>`;}).join('')}
+ </details>
+ <h4>✅ 語言 QC 清單（打勾先標完成）</h4>
+ <div class="switch-row">
+ ${[['listened','逐句聽清，語言真係啱（唔信檔名）'],['sync','字幕同旁白同步'],['locale','用字地區化啱當地習慣']].map(o=>
+  `<label><input type="checkbox" data-lv-qc="${code}:${o[0]}" ${data.qc[o[0]]?'checked':''}> ${o[1]}</label>`).join('')}
+ </div>
+ <button class="btn small" data-lv-done="${code}" ${C.languageQcComplete(data.qc)?'':'disabled'}>
+ ${data.done?'✅ 已標完成':'標記呢版完成（QC 齊先撳得）'}</button>
+ <span class="small muted">檔案名預覽：${esc(C.exportFileName(ep?ep.index:null,code,'video','mp4'))}</span>
+ </div>`; }
+function bindLangVersion(code){ const data=langEpData(code,false); if(!data)return;
+ const ep=currentEpisode(); const base=C.exportFileName(ep?ep.index:null,code,'video','mp4').replace(/\.mp4$/,'');
+ const on=(attr,fn)=>$$('#tabBody ['+attr+'="'+code+'"]').forEach(el=>fn(el));
+ on('data-lv-title',el=>el.onchange=()=>{data.title=el.value;saveProject();});
+ on('data-lv-cover',el=>el.onchange=()=>{data.coverTitle=el.value;saveProject();});
+ on('data-lv-publish',el=>el.onchange=()=>{data.publishCopy=el.value;saveProject();});
+ on('data-lv-voice',el=>el.onchange=()=>{data.voiceName=el.value;saveProject();});
+ $$('#tabBody [data-lv-dia^="'+code+':"]').forEach(inp=>inp.onchange=()=>{
+   const i=Number(inp.dataset.lvDia.split(':')[1]);data.lines[i].dialogue=inp.value;
+   data.lines[i].untranslated=!inp.value.trim()&&!!data.lines[i].sourceDialogue.trim();
+   saveProject();render();});
+ $$('#tabBody [data-lv-sub^="'+code+':"]').forEach(inp=>inp.onchange=()=>{
+   const i=Number(inp.dataset.lvSub.split(':')[1]);data.lines[i].subtitle=inp.value;saveProject();});
+ $$('#tabBody [data-lv-speak^="'+code+':"]').forEach(b=>b.onclick=()=>{
+   const i=Number(b.dataset.lvSpeak.split(':')[1]);
+   speakLine(data.lines[i].dialogue||data.lines[i].subtitle,code,data.voiceName);});
+ $$('#tabBody [data-lv-qc^="'+code+':"]').forEach(c=>c.onchange=()=>{
+   data.qc[c.dataset.lvQc.split(':')[1]]=c.checked;
+   if(!C.languageQcComplete(data.qc))data.done=false;saveProject();render();});
+ on('data-lv-done',el=>el.onclick=()=>{if(!C.languageQcComplete(data.qc)){toast('QC 未打齊勾，唔可以標完成');return;}
+   data.done=true;saveProject();render();toast(code+' 版 QC 完成');});
+ on('data-lv-derive',el=>el.onclick=()=>{
+   data.lines=C.deriveLanguageLines(project.scenes,code);saveProject();render();
+   toast(code+' 已本機本地化衍生，未翻譯句已標記');});
+ on('data-lv-srt',el=>el.onclick=()=>downloadText(base+'-subtitles.srt',C.buildSrtFromLines(data.lines,code)));
+ on('data-lv-vtt',el=>el.onclick=()=>downloadText(base+'-subtitles.vtt',C.buildVttFromLines(data.lines,code),'text/vtt;charset=utf-8'));
+ on('data-lv-bi',el=>el.onclick=()=>{const langs=ensureLanguages();
+   const mainData=langEpData(langs.main,true);
+   downloadText(base+'-bilingual.srt',C.buildBilingualSrt(mainData.lines,data.lines,langs.main,code));});
+ on('data-lv-burn',el=>el.onclick=()=>{project.burnLang=code;saveProject();studioTab='animate';render();
+   toast('樣片字幕已切換做 '+code+' 版燒入，渲染下載即係呢版（檔名建議 '+base+'.mp4）');});
+ on('data-lv-pack',el=>el.onclick=()=>exportLanguagePack(code));
+ on('data-lv-ai',el=>el.onclick=()=>{const slot=keyForRole('writer');
+   if(!slot){toast('未設定編劇 Agent：去 AI Key 中心加本地 Agent 或免費 Key，或者手動翻譯逐句填');
+     nav('keys');return;}
+   const payload=C.buildLocalizePrompt(project.scenes,code,{});
+   confirmSend(payload,async()=>{toast(t('loading'));
+     try{const out=await aiChat(slot,'你係影視本地化譯者，唔直譯，用當地自然用字，逐句輸出 JSON。',payload);
+       data.lines=C.parseLocalizeResponse(out,data.lines);
+       logUsage({provider:slot.provider,task:'本地化 '+code,ok:true,estCost:slot.unitPrice||0});
+       saveProject();render();toast(code+' AI 本地化完成，請逐句對照同 QC');}
+     catch(e){toast(t('error')+': '+e.message+'（已保留原版）');}});});
+}
+function languagePackFiles(code,ep,epData,scenes){
+ const idx=ep?ep.index:null; const enc=new TextEncoder();
+ const base=C.exportFileName(idx,code,'video','mp4').replace(/\.mp4$/,'');
+ const script=[(epData.title||''),'',...epData.lines.map(l=>l.index+'. '+(l.dialogue||'（未翻譯）'))].join('\n');
+ return [
+  {name:base+'-script.txt',data:enc.encode(script)},
+  {name:base+'-subtitles.srt',data:enc.encode(C.buildSrtFromLines(epData.lines,code))},
+  {name:base+'-subtitles.vtt',data:enc.encode(C.buildVttFromLines(epData.lines,code))},
+  {name:base+'-cover.txt',data:enc.encode('封面標題：'+(epData.coverTitle||'')+'\n集名：'+(epData.title||''))},
+  {name:base+'-publish.txt',data:enc.encode(epData.publishCopy||'')},
+  {name:base+'-README.txt',data:enc.encode('影片檔請用燒入字幕樣片渲染後改名做 '+base+'.mp4\n'+
+    '語言 QC：聽清語言、字幕同步、用字地區化，唔好信檔名標示。\nQC 狀態：'+(epData.done?'完成':'未完成'))}
+ ]; }
+function exportLanguagePack(code){ const ep=currentEpisode(); const data=langEpData(code,false);
+ if(!data)return; const files=languagePackFiles(code,ep,data,project.scenes);
+ const base=C.exportFileName(ep?ep.index:null,code,'video','mp4').replace(/\.mp4$/,'');
+ download(base+'-pack.zip',zipStore(files)); toast(code+' 成包已下載'); }
+function exportLanguageBatch(){ const langs=ensureLanguages(); const codes=Object.keys(langs.versions);
+ if(!codes.length){toast('先加語言版本');return;}
+ const enc=new TextEncoder(); const files=[];
+ const eps=project.kind==='series'&&project.series?project.series.episodes:[null];
+ eps.forEach(ep=>{ codes.forEach(code=>{ const ver=langs.versions[code];
+   const scope=ep?ep.id:'single'; let data=ver.episodes&&ver.episodes[scope];
+   if(!data){ const scenes=ep?(ep.scenes&&ep.scenes.length?ep.scenes:
+       C.episodeScriptSkeleton(ep,{characters:project.characters})):project.scenes;
+     data={title:ep?ep.title:project.title,coverTitle:project.title,publishCopy:'',
+       lines:C.deriveLanguageLines(scenes,code),qc:{},done:false};
+     ver.episodes=ver.episodes||{}; ver.episodes[scope]=data; }
+   files.push(...languagePackFiles(code,ep,data,null)); }); });
+ files.push({name:'MANIFEST.txt',data:enc.encode(C.languagePackManifest(project).join('\n'))});
+ saveProject();
+ download((project.title||'anistage')+'-all-languages.zip',zipStore(files));
+ toast('全系列按語言批量包已下載（'+files.length+' 檔，影片逐版渲染後按 MANIFEST 改名）'); }
+
+
+/* ---------- Character design centre ---------- */
+function tabCharacter(el){ const p=project;
+el.innerHTML=`<div class="card"><h2>👤 ${t('tabCharacter')}設計中心</h2>
+<p class="muted small">角色規格先確認、後生成：填齊規格先出 turnaround／表情表提示詞，唔好邊生成邊改樣。
+同資產庫、系列聖經打通；改設計會提示影響邊幾集。</p>
+${(p.characters||[]).map(c=>{const idc=C.identityCard(c);return `<div class="why">🪪 <strong>角色身份卡</strong>：${esc(idc.packText)} ${idc.ready?'✅ 已齊，逐鏡自動帶入':'⚠️ 未齊：加參考圖同錨點先鎖得穩'}</div>`;}).join('')}
+<div class="row"><button class="btn small" id="chAdd">${t('addCharacter')}</button>
+<button class="btn small secondary" id="chExportAll">⬇ 全部角色設計匯出包</button></div>
+${(p.characters||[]).map((c,i)=>{const spec=C.characterSpecScore(c);
+const sil=C.silhouetteCheck(c); const safety=C.childSafetyCheck(c,p.audience);
+const aff=p.kind==='series'&&p.series?C.affectedEpisodes(p.series,c.name):[];
+const pack=C.characterPromptPack(c,p.style);
+return `<div class="shot"><div class="shot-head">
+<strong>@${esc(c.name)}</strong>
+<span class="badge ${spec.score>=80?'good':'warm'}">規格完整度 ${spec.score}%</span>
+<span class="badge">剪影辨識 ${sil.score} · ${esc(sil.level)}</span>
+${aff.length?`<span class="badge">出現於第 ${aff.join('、')} 集</span>`:''}</div>
+${spec.missing.length?`<p class="small muted">未填：${esc(spec.missing.join('、'))}</p>`:''}
+${sil.tips.map(x=>`<div class="why">✂️ 剪影建議：${esc(x)}</div>`).join('')}
+${safety.map(x=>`<div class="why">🧒 ${esc(x)}</div>`).join('')}
+${c.refImage?`<img class="frame-img" src="${c.refImage}" alt="${esc(c.name)} 參考圖" style="max-width:220px">`:''}
+<div class="three">
+${[['name','名稱'],['age','年齡'],['body','身形'],['hairStyle','髮型'],['hairColor','髮色'],
+['eyeColor','瞳色'],['signature','標誌特徵'],['palette','配色板（主色／副色）'],
+['silhouette','剪影特徵']].map(f=>
+`<label class="field"><span>${f[1]}</span><input type="text" data-ch="${i}:${f[0]}" value="${esc(c[f[0]]||'')}"></label>`).join('')}
+</div>
+<div class="two">
+<label class="field"><span>外貌</span><input type="text" data-ch="${i}:appearance" value="${esc(c.appearance||'')}"></label>
+<label class="field"><span>性格</span><input type="text" data-ch="${i}:personality" value="${esc(c.personality||'')}"></label>
+<label class="field"><span>服裝</span><input type="text" data-ch="${i}:outfit" value="${esc(c.outfit||'')}"></label>
+<label class="field"><span>服裝層次（內／中／外／配件）</span><input type="text" data-ch="${i}:outfitLayers" value="${esc(c.outfitLayers||'')}"></label>
+<label class="field"><span>🔒 鎖定特徵</span><input type="text" data-ch="${i}:locked" value="${esc(c.locked||'')}"></label>
+<label class="field"><span>聲線檔案（口音／音色）</span><input type="text" data-ch="${i}:voice" value="${esc(c.voice||'')}" placeholder="廣東話少女聲，溫暖"></label>
+<label class="field"><span>語速</span><input type="text" data-ch="${i}:voiceRate" value="${esc(c.voiceRate||'')}" placeholder="正常／偏慢"></label>
+<label class="field"><span>口頭禪</span><input type="text" data-ch="${i}:catchphrase" value="${esc(c.catchphrase||'')}"></label>
+</div>
+<div class="row">
+${[['turnaround','三視 Turnaround'],['expressions','表情表'],['poses','動作姿勢表']].map(x=>
+`<label class="btn small secondary" style="cursor:pointer">${x[1]}參考圖槽
+<input type="file" accept="image/*" class="sr" data-ch-ref="${i}:${x[0]}"></label>`).join('')}
+<button class="btn small" data-ch-pack="${i}">⬇ 角色設計包（提示詞）</button>
+</div>
+<p class="small muted">參考圖槽：${['turnaround','expressions','poses'].map(k=>
+k+' '+(c[k+'Ref']?'✓ 已有':'未有')).join(' · ')}；服裝變體提示詞喺設計包入面（日常／冒險／節日／年齡變化）。</p>
+<details><summary>生成提示詞預覽（規格確認後先生成）</summary>
+<pre class="prompt">Turnaround EN: ${esc(pack.turnaround.en)}
+表情表：${esc(pack.expressions.zh)}
+姿勢表：${esc(pack.poses.zh)}</pre></details>
+</div>`;}).join('')}
+<h3>🕸 角色關係圖</h3>
+<div class="timeline">${(p.relationships||[]).length?(p.relationships||[]).map((r,i)=>
+`<div><strong>@${esc(r.from)}</strong> — ${esc(r.type)} → <strong>@${esc(r.to)}</strong>
+<button class="btn small danger" data-rel-del="${i}">${t('delete')}</button></div>`).join('')
+:'<p class="muted small">未有關係，喺下面加（朋友／家人／對手／師徒…）。</p>'}</div>
+<div class="three">
+<label class="field"><span>角色 A</span><select id="relFrom">${(p.characters||[]).map(c=>`<option>${esc(c.name)}</option>`).join('')}</select></label>
+<label class="field"><span>關係</span><input type="text" id="relType" placeholder="朋友"></label>
+<label class="field"><span>角色 B</span><select id="relTo">${(p.characters||[]).map(c=>`<option>${esc(c.name)}</option>`).join('')}</select></label>
+</div>
+<button class="btn small" id="relAdd">＋ 加關係</button>
+<p class="small muted">逐鏡一致性清單（髮型／服裝／配色／標誌物）喺分鏡安排頁逐鏡打勾；改角色設計後記得返去檢查受影響集數。</p>
+</div>`;
+$$('#tabBody [data-ch]').forEach(inp=>inp.onchange=()=>{
+const [i,field]=inp.dataset.ch.split(':'); const c=project.characters[Number(i)];
+const oldName=c.name; c[field]=inp.value; saveProject();
+let msg='角色設計已更新，資產庫同提示詞同步';
+if(project.kind==='series'&&project.series){
+const aff=[...new Set([...C.affectedEpisodes(project.series,oldName),
+...C.affectedEpisodes(project.series,c.name)])].sort((a,b)=>a-b);
+if(aff.length)msg='⚠️ 改咗 @'+c.name+' 設計，影響第 '+aff.join('、')+' 集，逐集檢查一致性';}
+toast(msg); render();});
+$$('#tabBody [data-ch-ref]').forEach(inp=>inp.onchange=()=>{
+const [i,kind]=inp.dataset.chRef.split(':'); const f=inp.files[0]; if(!f)return;
+const r=new FileReader(); r.onload=()=>{project.characters[Number(i)][kind+'Ref']=r.result;
+saveProject();render();toast('參考圖已存本機');}; r.readAsDataURL(f);});
+$$('#tabBody [data-ch-pack]').forEach(b=>b.onclick=()=>{
+const c=project.characters[Number(b.dataset.chPack)];
+downloadText(c.name+'-character-design-pack.txt',characterDesignPackText(c));});
+$('#chAdd').onclick=()=>{project.characters.push({name:'新角色'+(project.characters.length+1),
+appearance:'',outfit:'',personality:'',locked:''});saveProject();render();};
+$('#chExportAll').onclick=()=>downloadText((p.title||'anistage')+'-all-characters.txt',
+(p.characters||[]).map(characterDesignPackText).join('\n\n=====\n\n'));
+$$('#tabBody [data-rel-del]').forEach(b=>b.onclick=()=>{
+project.relationships.splice(Number(b.dataset.relDel),1);saveProject();render();});
+const relAdd=$('#relAdd'); if(relAdd)relAdd.onclick=()=>{
+project.relationships=project.relationships||[];
+project.relationships.push({from:$('#relFrom').value,type:$('#relType').value.trim()||'朋友',
+to:$('#relTo').value});saveProject();render();};
+}
+function characterDesignPackText(c){ const pack=C.characterPromptPack(c,project.style);
+const spec=C.characterSpecScore(c); const sil=C.silhouetteCheck(c);
+return ['角色設計包：@'+c.name,'規格完整度 '+spec.score+'%（未填：'+spec.missing.join('、')+'）',
+'剪影辨識 '+sil.score+' '+sil.level,
+'年齡 '+(c.age||'')+' 身形 '+(c.body||'')+' 髮型 '+(c.hairStyle||'')+' 髮色 '+(c.hairColor||'')+
+' 瞳色 '+(c.eyeColor||'')+' 標誌 '+(c.signature||''),
+'服裝 '+(c.outfit||'')+' 層次 '+(c.outfitLayers||'')+' 配色 '+(c.palette||''),
+'聲線 '+(c.voice||'')+' 語速 '+(c.voiceRate||'')+' 口頭禪 '+(c.catchphrase||''),
+'','',pack.turnaround.en,pack.turnaround.zh,
+'','',pack.expressions.en,pack.expressions.zh,
+'','',pack.poses.en,pack.poses.zh,
+'','',
+'日常：'+pack.outfits.daily.en,'冒險：'+pack.outfits.battle.en,
+'節日：'+pack.outfits.festival.en,'年齡變化：'+pack.outfits.ageChange.en,
+'','俾唔同模型用：Vidu／Kling／即夢上載三視圖做角色參考，提示詞寫清邊張係邊個角色；本地 ComfyUI 用 IPAdapter 參考。',
+'兒童角色安全：年齡合適服裝、唔性感化，唔好公開真兒童相片。'].join('\n');}
+
+
+/* ---------- Consistency guard ---------- */
+function tabConsistency(el){ const p=project;
+ const bible=p.styleBible; const recipe=bible?bible.recipe:C.defaultStyleRecipe(p);
+ const dash=C.consistencyDashboard(p);
+ const eps=p.kind==='series'&&p.series?p.series.episodes:[{index:1,scenes:p.scenes}];
+ const golden=C.selectGoldenReferences(eps);
+ const queue=C.retakeQueue(p.scenes,p.characters,bible);
+ el.innerHTML=`<div class="card"><h2>🛡 ${t('tabConsistency')}系統</h2>
+ <div class="why">誠實講：生成模型唔保證 100% 唔漂移。呢度做<strong>預防</strong>（畫風凍結＋身份錨點＋參考圖）→
+ <strong>偵測</strong>（逐鏡 QC 評分）→<strong>重拍閉環</strong>（低分自動入佇列＋修正提示詞），唔承諾零漂移。</div>
+ <h3>🎨 畫風聖經 ${bible?'（已凍結 v'+bible.version+'）':'（未凍結）'}</h3>
+ <div class="three">
+ ${[['line','線條'],['shading','上色'],['proportions','比例'],['lighting','光影'],
+    ['palette','配色'],['seed','種子 Seed'],['model','建議模型'],['modelVersion','模型版本']]
+   .map(f=>`<label class="field"><span>${f[1]}</span>
+   <input type="text" id="sb-${f[0]}" value="${esc(recipe[f[0]]==null?'':recipe[f[0]])}"></label>`).join('')}
+ <label class="field"><span>負面提示詞</span><input type="text" id="sb-negative" value="${esc(recipe.negative||'')}"></label>
+ </div>
+ <div class="row"><button class="btn" id="sbFreeze">${bible?'🔒 開新版本凍結（提示影響集數）':'🔒 確認凍結畫風聖經'}</button>
+ ${bible?'<span class="badge good">每鏡提示詞自動注入凍結配方，唔俾逐鏡手改走樣</span>':''}</div>
+ ${bible?`<pre class="prompt">${esc(C.styleRecipeText(bible))}</pre>`:''}
+ <h3>⚓ 角色身份錨點（每角色 3–5 個不可變）</h3>
+ ${(p.characters||[]).map(c=>`<div class="shot"><strong>@${esc(c.name)}</strong>
+  <div class="row" style="margin-top:8px">${C.characterAnchors(c).map(a=>
+   `<span class="badge warm">⚓ ${esc(a)}</span>`).join('')||'<span class="muted small">未有錨點，去角色設計頁填髮型／瞳色／標誌／配色／剪影</span>'}</div>
+  <p class="small muted">逐鏡提示詞自動帶錨點＋參考圖包（輸出頁下載）。全系列建議同一模型同一版本生成。</p></div>`).join('')}
+ <div class="three">
+ <label class="field"><span>而家用緊模型</span><input type="text" id="modelPrev" value="${esc(recipe.model||'')}" placeholder="Kling"></label>
+ <label class="field"><span>想轉去模型</span><input type="text" id="modelNew" placeholder="Vidu"></label>
+ <label class="field"><span>新版本</span><input type="text" id="modelNewVer" placeholder="版本"></label></div>
+ <button class="btn small secondary" id="modelCheck">檢查轉模型風險</button>
+ <div id="modelWarn" class="small" aria-live="polite"></div>
+ <h3>🏆 黃金參考集（第一集定版基準）</h3>
+ <p class="small muted">之後每集關鍵幀同基準並排對照：左基準、右今集同類鏡，逐項 QC 先出影片。</p>
+ <div class="frame-grid">${golden.map(g=>`<div class="shot" style="margin:0">
+   ${g.frame?`<img class="frame-img" src="${g.frame}" alt="${esc(g.label)}">`
+     :'<div class="why" style="text-align:center">第一集關鍵幀未生成<br><span class="small muted">去關鍵幀頁生成後自動做基準</span></div>'}
+   <p><strong>${esc(g.label)}</strong><br><span class="small muted">${esc((g.action||'').slice(0,70))}</span></p></div>`).join('')}</div>
+ <h3>📊 全系列一致性儀表板</h3>
+ <div class="timeline">${dash.perEpisode.map(e=>`<div>第 ${e.episode} 集《${esc(e.title||'')}》：
+  平均分 <strong>${e.avg==null?'未評分':e.avg}</strong>（已評 ${e.scored} 鏡，重拍 ${e.retakes} 鏡）</div>`).join('')}
+ ${dash.worstItem?`<div>⚠️ 最易走樣項目：<strong>${esc(dash.worstItem.zh)}</strong>（輕微 ${dash.worstItem.minor} 次、重拍 ${dash.worstItem.retake} 次）</div>`:''}
+ <div>${esc(dash.honestNote)}</div></div>
+ <h3>🔍 逐鏡漂移 QC（今集／單集）</h3>
+ ${p.scenes.map((sc,i)=>{const qc=C.scoreShotQC(sc.driftQc);return `<div class="shot">
+  <div class="shot-head"><strong>鏡 ${sc.index}</strong>
+  <span class="badge ${qc.needsRetake?'warm':qc.score!=null?'good':''}">${qc.score==null?'未評分':qc.score+' 分 · '+esc(qc.label)}</span></div>
+  ${sc.frame?`<img class="frame-img" src="${sc.frame}" alt="鏡 ${sc.index}" style="max-width:320px">`:''}
+  <div class="three">${C.QC_ITEMS.map(([key,zh])=>`<label class="field"><span>${zh}</span>
+   <select data-qc="${i}:${key}"><option value="">未評</option>
+   ${[['pass','合格'],['minor','輕微偏差'],['retake','重拍']].map(o=>
+    `<option value="${o[0]}" ${sc.driftQc&&sc.driftQc[key]===o[0]?'selected':''}>${o[1]}</option>`).join('')}
+   </select></label>`).join('')}</div></div>`;}).join('')}
+ <h3>🔁 重拍佇列（低分自動入）</h3>
+ ${queue.length?queue.map(q=>`<div class="shot"><strong>鏡 ${q.index} · ${q.score} 分</strong>
+  <p class="small">${esc(q.advice)}</p><pre class="prompt">${esc(q.fixPrompt)}</pre></div>`).join('')
+  :'<p class="muted">暫時冇低分鏡頭入佇列。逐鏡評分後自動更新。</p>'}
+ <h3>🎯 生成策略建議</h3>
+ <div class="timeline">${C.GENERATION_STRATEGY.map(x=>`<div>${esc(x)}</div>`).join('')}</div>
+ </div>`;
+ $('#sbFreeze').onclick=()=>{ const r={};
+   ['line','shading','proportions','lighting','palette','seed','model','modelVersion','negative']
+     .forEach(k=>{r[k]=$('#sb-'+k).value;});
+   const affected=p.kind==='series'&&p.series?p.series.episodes.length:1;
+   if(bible&&!confirm('開新畫風版本會影響全系列 '+affected+' 集嘅提示詞，舊版會保留喺歷史。確定？'))return;
+   p.styleBible=C.freezeStyleBible(p,r); saveProject(); render();
+   toast('畫風聖經已凍結 v'+p.styleBible.version+'，每鏡提示詞自動注入'); };
+ $('#modelCheck').onclick=()=>{ const r=C.checkModelSwitch(
+   $('#modelPrev').value.trim(),$('#modelNew').value.trim(),
+   recipe.modelVersion,$('#modelNewVer').value.trim());
+   $('#modelWarn').innerHTML='<div class="why">'+esc(r.msg)+
+     (r.testShot?'<br>'+esc(r.testShot):'')+'</div>'; };
+ $$('#tabBody [data-qc]').forEach(sel=>sel.onchange=()=>{
+   const [i,key]=sel.dataset.qc.split(':'); const sc=project.scenes[Number(i)];
+   sc.driftQc=sc.driftQc||{}; if(sel.value)sc.driftQc[key]=sel.value; else delete sc.driftQc[key];
+   saveProject(); render(); });
+}
+
+
+/* ---------- ComfyUI centre (user's own service) ---------- */
+function comfyBase(){ return (comfyState.base||'http://localhost:8188').replace(/\/$/,''); }
+async function comfyFetch(path,opts){
+  const res=await fetch(comfyBase()+path,opts||{});
+  if(!res.ok)throw new Error('HTTP '+res.status);
+  return res; }
+function tabComfy(el){ const p=project; const cs=comfyState;
+ const queue=C.retakeQueue(p.scenes,p.characters,p.styleBible);
+ el.innerHTML=`<div class="card"><h2>🧩 ${t('tabComfy')}</h2>
+ <div class="why">誠實架構：網站唔可以內嵌 ComfyUI 本體。呢度連接<strong>你自己部機嘅 ComfyUI 服務</strong>
+ （localhost:8188 或同一 Wi-Fi 電腦），生成喺你部機做，唔上傳去第三方。真連線要你部機實測。</div>
+
+ ${specialGuideHtml('comfyui')}
+ <h3>😊 傻瓜模式：你講要求，系統處理好</h3>
+ <p class="small muted">全程唔使見節點圖，唔使識 CFG／sampler。系統自動揀配方、填參數、按你部機能力調尺寸${settings.mode==='pro'?'（進階模式先顯示技術細節）':''}。</p>
+ <div class="grid">${C.COMFY_PRESETS.map(pr=>`<div class="why" style="margin:0">
+  <strong>${esc(pr.zh)}</strong><br><span class="small">${esc(pr.desc)}</span>
+  <div class="row" style="margin-top:8px"><button class="btn small" data-comfy-preset="${pr.workflowId}">一撳用呢個</button></div></div>`).join('')}</div>
+ <label class="field"><span>或者用自己說話講要求</span>
+ <textarea id="comfyRequest" placeholder="例如：呢鏡角色要同上一集一樣，行路動作"></textarea></label>
+ <div class="row"><button class="btn" id="comfyAsk">✨ 系統幫我揀好晒</button>
+ <button class="btn small secondary" id="comfyHealth">🩺 一鍵體檢</button></div>
+ <div id="comfyEasyResult" class="small" aria-live="polite">${cs.easy?'<div class="why">'+esc(cs.easy)+'</div>':''}</div>
+ <details><summary>未裝 ComfyUI？一鍵安裝助手（要你自己撳一次）</summary>
+ <div class="why">誠實講：瀏覽器唔可以代你安裝軟件。下載助手腳本後你自己撳一次就得；
+ 腳本內容公開可檢視，只做下載官方 ComfyUI＋用啟動參數開，唔會靜默執行。</div>
+ <div class="row"><button class="btn small secondary" id="comfyInstallWin">⬇ Windows 安裝助手 .bat</button>
+ <button class="btn small secondary" id="comfyInstallMac">⬇ macOS 安裝助手 .command</button></div>
+ <p class="small muted">官方下載：github.com/comfyanonymous/ComfyUI。模型放邊：主模型 models/checkpoints、
+ 角色一致 models/ipadapter、姿勢 models/controlnet、畫風 models/loras、超解像 models/upscale_models。</p></details>
+ <div class="why">冇顯示卡／搞唔掂唔使卡死：${esc(C.comfyCloudFallbackAdvice(cs.stats?cs.stats.vramFreeGB:null).plain)}
+ <div class="row" style="margin-top:8px"><button class="btn small secondary" id="comfyCloudRoute">轉免費雲端 Key 路線</button></div></div>
+ <h3>🔌 連接中心</h3>
+ <div class="two">
+ <label class="field"><span>ComfyUI 位址</span>
+ <input type="text" id="comfyBase" value="${esc(cs.base)}" placeholder="http://localhost:8188"></label>
+ <label class="field"><span>預設工作流</span><select id="comfyWorkflow">
+ ${C.COMFY_WORKFLOWS.map(w=>`<option value="${w.id}" ${cs.workflowId===w.id?'selected':''}>${esc(w.zh)}</option>`).join('')}
+ </select></label></div>
+ <div class="row"><button class="btn" id="comfyTest">測試連線 /system_stats</button>
+ <button class="btn small secondary" id="comfyQueueBtn">查佇列狀態</button></div>
+ <div id="comfyStatus" class="small" aria-live="polite">${cs.status?'<div class="why">'+esc(cs.status)+'</div>':''}
+ ${cs.stats&&cs.stats.ok?`<div class="estimate">✅ 已連接：GPU ${esc(cs.stats.gpuName)} ·
+ VRAM 空閒 ${cs.stats.vramFreeGB==null?'未報告':cs.stats.vramFreeGB+' GB'} · ${esc(cs.stats.os)}</div>`:''}</div>
+ <details><summary>安裝引導（逐步）</summary><div class="timeline">
+ <div>1. 去 ComfyUI 官方 GitHub／官網下載安裝（唔好用來歷不明整合包）。</div>
+ <div>2. 啟動時加 CORS 參數，瀏覽器先連到：<span class="kbd">python main.py --enable-cors-header</span>
+ （Windows 整合包改啟動 bat 加同樣參數）。</div>
+ <div>3. 模型自己下載放入 ComfyUI models 資料夾；本平台唔捆綁模型檔，授權逐個查。</div>
+ <div>4. 手機用：ComfyUI 電腦同手機同一 Wi-Fi，位址填電腦內部 IP，例如 http://192.168.1.10:8188，
+ 啟動要加 <span class="kbd">--listen</span> 先畀局域網連。</div>
+ <div>⚠️ 安全：只連你自己填嘅位址；<strong>唔好將 ComfyUI 暴露去互聯網、唔好亂開端口畀外人</strong>；
+ 防火牆只准屋企網絡。工作流 JSON 匯入前會檢查可疑節點／外部連線。</div>
+ </div></details>
+ <h3>🗂 工作流模板庫（API 格式 JSON）</h3>
+ <div class="grid">${C.COMFY_WORKFLOWS.map(w=>`<div class="why" style="margin:0">
+  <strong>${esc(w.zh)}</strong><br><span class="small">${settings.mode==='pro'?'節點：'+esc(w.nodes.join('、'))+'<br>':''}
+  模型：${esc(w.models.join('；'))}<br>VRAM：${esc(w.vram)}<br>授權：${esc(w.license)}</span>
+  <div class="row" style="margin-top:8px">
+  <button class="btn small secondary" data-comfy-dl="${w.id}">⬇ 匯出模板 JSON</button>
+  <button class="btn small" data-comfy-use="${w.id}">用呢個工作流</button></div></div>`).join('')}</div>
+ <details><summary>匯入工作流 JSON（先安全檢查）</summary>
+ <textarea id="comfyImport" placeholder="貼上 ComfyUI API 格式工作流 JSON"></textarea>
+ <button class="btn small secondary" id="comfyInspect">檢查可疑節點／外部連線</button>
+ <div id="comfyInspectResult" class="small"></div></details>
+ <h3>🎬 逐鏡送出生成（自動填提示詞／錨點／種子）</h3>
+ <p class="small muted">凍結配方（seed／LoRA 權重／IP-Adapter 權重）自動填入；參考圖會上載到你自己 ComfyUI（/upload/image）。
+ 連唔到誠實報錯，保留交接包匯出。</p>
+ <div class="row"><button class="btn small" id="comfyBatch">📦 批量送出今集全部鏡頭</button>
+ ${queue.length?`<button class="btn small warm" id="comfyRetake">🔁 QC 低分 ${queue.length} 鏡一鍵 ComfyUI 重拍</button>`:''}</div>
+ ${p.scenes.map((sc,i)=>`<div class="shot"><div class="shot-head">
+  <strong>鏡 ${sc.index} · ${esc(sc.shotSize)} · ${sc.seconds}s</strong>
+  <span class="badge">${sc.frame?'已有關鍵幀':'未有關鍵幀'}</span></div>
+  <p class="small muted">${esc((sc.action||'').slice(0,90))}</p>
+  <div class="row"><button class="btn small" data-comfy-send="${i}">送去 ComfyUI ${esc(C.costButtonLabel('local'))}</button>
+  <button class="btn small secondary" data-comfy-export="${i}">匯出呢鏡工作流 JSON</button></div></div>`).join('')}
+ <h3>📋 生成佇列</h3>
+ <div id="comfyJobs">${comfyJobsHtml()}</div>
+ </div>`;
+ const saveBase=()=>{cs.base=$('#comfyBase').value.trim()||'http://localhost:8188';
+   cs.workflowId=$('#comfyWorkflow').value;};
+ $('#comfyBase').onchange=saveBase; $('#comfyWorkflow').onchange=saveBase;
+ $('#comfyTest').onclick=async()=>{saveBase();cs.status='連接中…';render();
+   try{const res=await comfyFetch('/system_stats');const j=await res.json();
+     cs.stats=C.parseComfySystemStats(j);
+     cs.status=cs.stats.ok?'✅ 連線成功':'回覆格式唔啱';}
+   catch(e){cs.stats=null;cs.status='❌ '+C.comfyConnectionError(e,comfyBase());}
+   render();};
+ $('#comfyQueueBtn').onclick=async()=>{saveBase();
+   try{const res=await comfyFetch('/queue');const j=await res.json();
+     cs.status='佇列：運行中 '+((j.queue_running||[]).length)+' · 等候 '+((j.queue_pending||[]).length);}
+   catch(e){cs.status='❌ '+C.comfyConnectionError(e,comfyBase());}
+   render();};
+ $$('#tabBody [data-comfy-dl]').forEach(b=>b.onclick=()=>{
+   const tpl=C.comfyWorkflowTemplate(b.dataset.comfyDl);
+   downloadText('comfy-'+tpl.id+'-workflow.json',
+     JSON.stringify(C.fillComfyWorkflow(tpl,
+       C.comfyParamsFromProject(p,p.scenes[0]||{index:1},allAssets())),null,2),
+     'application/json');});
+ $$('#tabBody [data-comfy-use]').forEach(b=>b.onclick=()=>{
+   cs.workflowId=b.dataset.comfyUse;render();toast('已揀工作流');});
+ $('#comfyInspect').onclick=()=>{const r=C.inspectComfyWorkflow($('#comfyImport').value);
+   $('#comfyInspectResult').innerHTML='<div class="why">'+
+     (r.ok?'✅ 未發現可疑字眼，節點：'+esc(r.nodes.join('、')):
+       '⚠️ '+r.warnings.map(esc).join('<br>'))+'<br>'+esc(r.note)+'</div>';};
+ $$('#tabBody [data-comfy-send]').forEach(b=>b.onclick=()=>{saveBase();
+   comfySubmitShot(Number(b.dataset.comfySend));});
+ $$('#tabBody [data-comfy-export]').forEach(b=>b.onclick=()=>{saveBase();
+   const sc=p.scenes[Number(b.dataset.comfyExport)];
+   const tpl=C.comfyWorkflowTemplate(cs.workflowId);
+   downloadText('comfy-shot'+sc.index+'-'+tpl.id+'.json',
+     JSON.stringify(C.fillComfyWorkflow(tpl,
+       C.comfyParamsFromProject(p,sc,allAssets())),null,2),'application/json');});
+ $('#comfyBatch').onclick=async()=>{saveBase();
+   for(let i=0;i<p.scenes.length;i++)await comfySubmitShot(i,true);
+   toast('今集批量已逐鏡送出／排隊，睇佇列狀態');};
+ const rt=$('#comfyRetake'); if(rt)rt.onclick=async()=>{saveBase();
+   for(const q of queue)await comfySubmitShot(q.index-1,true);
+   toast('QC 低分鏡已送 ComfyUI 重拍');};
+
+ $$('#tabBody [data-comfy-preset]').forEach(b=>b.onclick=()=>{saveBase();
+   cs.workflowId=b.dataset.comfyPreset;
+   const ap=C.comfyAutoParams(cs.stats?cs.stats.vramFreeGB:null,cs.workflowId);
+   cs.easy='✅ 已揀好配方，參數全部預設好。'+ap.plain+'而家撳下面任何一鏡「送去 ComfyUI 生成」就得。';
+   render();});
+ $('#comfyAsk').onclick=()=>{saveBase();
+   const req=$('#comfyRequest').value.trim();
+   const hasRef=(p.characters||[]).some(c=>c.refImage)||(p.assets||[]).some(a=>a.refImage);
+   const pick=C.comfyPickWorkflow(req,{hasReference:hasRef});
+   cs.workflowId=pick.workflowId;
+   const ap=C.comfyAutoParams(cs.stats?cs.stats.vramFreeGB:null,pick.workflowId);
+   cs.easy='✨ '+pick.reason+' '+ap.plain+(ap.cloudFallback?' 亦可轉免費雲端 Key 路線。':'');
+   render();};
+ $('#comfyHealth').onclick=async()=>{saveBase();cs.easy='🩺 體檢中…';render();
+   let stats=null,availableNodes=[];
+   try{const res=await comfyFetch('/system_stats');stats=C.parseComfySystemStats(await res.json());cs.stats=stats;}catch(e){}
+   try{const res=await comfyFetch('/object_info');availableNodes=Object.keys(await res.json());}catch(e){}
+   const h=C.comfyHealthCheck({stats,availableNodes,requiredWorkflows:[cs.workflowId,'keyframe']});
+   cs.easy=(h.ok?'✅ ':'⚠️ ')+h.plain+'\n'+h.items.map(i=>(i.ok?'✅ ':'❌ ')+i.plain).join('\n');
+   render();};
+ const dlInstaller=platform=>{const sc=C.comfyInstallerScript(platform);
+   downloadText(sc.filename,sc.content,'text/plain;charset=utf-8');
+   toast('已下載安裝助手：內容可先檢視，要你自己撳一次執行');};
+ $('#comfyInstallWin').onclick=()=>dlInstaller('windows');
+ $('#comfyInstallMac').onclick=()=>dlInstaller('mac');
+ $('#comfyCloudRoute').onclick=()=>{toast('去「Key 中心」揀免費雲端路線，唔使搞 ComfyUI');
+   nav('keys');};
+ bindComfyJobs();
+}
+
+function tabResources(el){
+ el.innerHTML=`<div class="card"><h2>🌐 ${t('tabResources')}</h2>
+ <div class="why">GitHub 有好多適合用嘅開源資源。原則：<strong>連接用戶自己安裝，唔捆綁程式碼入我哋網站</strong>，
+ 避 GPL／AGPL 傳染；借鑑模式唔抄碼。每個資源標用途、授權、VRAM、安裝難度同對應功能。</div>
+ ${C.OSS_CATEGORIES.map(cat=>`<h3>${esc(cat)}</h3><div class="grid">
+  ${C.ossByCategory(cat).map(r=>`<div class="why" style="margin:0">
+   <strong>${esc(r.name)}</strong> <span class="badge">${esc(r.difficulty)}</span>
+   <br><span class="small">${esc(r.use)}<br>授權：${esc(r.license)}<br>VRAM：${esc(r.vram)}
+   <br>對應：${esc(r.mapsTo)}<br>${esc(r.integration)}
+   ${r.warning?'<br><strong>'+esc(r.warning)+'</strong>':''}</span>
+   <div class="row" style="margin-top:8px"><a class="btn small secondary" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">官方連結 ↗</a></div>
+  </div>`).join('')}</div>`).join('')}
+ <p class="small muted">授權同 VRAM 以官方項目最新說明為準；商用前逐個查清，尤其警示類。</p></div>`;
+}
+function comfyJobsHtml(){ const jobs=comfyState.queue.jobs||[];
+ if(!jobs.length)return '<p class="muted small">未有生成工作。</p>';
+ return jobs.map(j=>`<div class="shot"><div class="shot-head">
+  <strong>鏡 ${j.shotIndex} · ${esc(j.workflowId)}</strong>
+  <span class="badge ${j.status==='done'?'good':j.status==='failed'?'warm':''}">${esc(C.comfyPlainStatus(j.status))}</span></div>
+  ${j.error?'<p class="small">❌ '+esc(C.comfyTranslateError(j.error).plain)+' <strong>'+esc(C.comfyTranslateError(j.error).fixLabel)+'</strong>'+(settings.mode==='pro'?'<br><span class="muted">原文：'+esc(j.error)+'</span>':'')+'</p>':''}
+  <div class="row">
+  ${j.status==='failed'?`<button class="btn small" data-comfy-retry="${j.id}">重試</button>`:''}
+  ${['queued','running'].includes(j.status)?`<button class="btn small secondary" data-comfy-cancel="${j.id}">取消</button>`:''}
+  </div></div>`).join(''); }
+function bindComfyJobs(){
+ $$('#tabBody [data-comfy-retry]').forEach(b=>b.onclick=()=>{
+   comfyState.queue=C.comfyQueueReducer(comfyState.queue,{type:'retry',id:b.dataset.comfyRetry});
+   const job=comfyState.queue.jobs.find(j=>j.id===b.dataset.comfyRetry);
+   render(); if(job)comfySubmitShot(job.shotIndex-1,true,job.id);});
+ $$('#tabBody [data-comfy-cancel]').forEach(b=>b.onclick=async()=>{
+   comfyState.queue=C.comfyQueueReducer(comfyState.queue,{type:'cancel',id:b.dataset.comfyCancel});
+   try{await comfyFetch('/interrupt',{method:'POST'});}catch(e){}
+   render();toast('已取消（ComfyUI 運行中工作已送 interrupt）');});
+}
+async function comfyUploadReference(){
+ const ch=(project.characters||[]).find(c=>c.refImage)||
+   (project.assets||[]).find(a=>a.refImage);
+ if(!ch||!ch.refImage||!ch.refImage.startsWith('data:'))return null;
+ try{const blob=await (await fetch(ch.refImage)).blob();
+   const fd=new FormData();fd.append('image',blob,'anistage-reference.png');
+   fd.append('overwrite','true');
+   const res=await comfyFetch('/upload/image',{method:'POST',body:fd});
+   const j=await res.json();return j.name||'anistage-reference.png';}
+ catch(e){return null;} }
+async function comfySubmitShot(i,batch,existingId){
+ const sc=project.scenes[i]; if(!sc)return;
+ const jobId=existingId||('job'+Date.now()+'-'+i);
+ if(!existingId)comfyState.queue=C.comfyQueueReducer(comfyState.queue,
+   {type:'enqueue',id:jobId,shotIndex:sc.index,workflowId:comfyState.workflowId});
+ if(!batch)render();
+ try{
+   const refName=await comfyUploadReference();
+   const params=C.comfyParamsFromProject(project,sc,allAssets());
+   if(refName)params.reference_image=refName;
+   const tpl=C.comfyWorkflowTemplate(comfyState.workflowId);
+   const workflow=C.fillComfyWorkflow(tpl,params);
+   delete workflow._note;
+   const res=await comfyFetch('/prompt',{method:'POST',
+     headers:{'Content-Type':'application/json'},
+     body:JSON.stringify({prompt:workflow,client_id:'anistage-studio'})});
+   const j=await res.json(); const promptId=j.prompt_id;
+   if(!promptId)throw new Error('ComfyUI 冇回傳 prompt_id，可能節點／模型缺失');
+   comfyState.queue=C.comfyQueueReducer(comfyState.queue,
+     {type:'submitted',id:jobId,promptId});
+   if(!batch)render();
+   // poll history
+   for(let t=0;t<90;t++){ await new Promise(r=>setTimeout(r,2000));
+     const job=comfyState.queue.jobs.find(x=>x.id===jobId);
+     if(!job||job.status==='cancelled')return;
+     const hres=await comfyFetch('/history/'+promptId); const hj=await hres.json();
+     const entry=hj[promptId]; if(!entry)continue;
+     const outputs=entry.outputs||{}; let img=null;
+     Object.values(outputs).forEach(o=>{ if(o.images&&o.images[0])img=o.images[0]; });
+     if(img){ const url=comfyBase()+'/view?filename='+encodeURIComponent(img.filename)+
+        '&subfolder='+encodeURIComponent(img.subfolder||'')+'&type='+(img.type||'output');
+       sc.frame=url; sc.frameSource='ComfyUI 本地生成';
+       comfyState.queue=C.comfyQueueReducer(comfyState.queue,
+         {type:'done',id:jobId,image:url});
+       saveProject(); render(); toast('鏡 '+sc.index+' ComfyUI 生成完成，已入關鍵幀庫'); return; }
+     if(entry.status&&entry.status.status_str==='error')
+       throw new Error('ComfyUI 執行出錯，睇 ComfyUI 主控台訊息');
+   }
+   throw new Error('等候逾時（3 分鐘），工作可能仲喺佇列，去 ComfyUI 睇狀態');
+ }catch(e){
+   comfyState.queue=C.comfyQueueReducer(comfyState.queue,
+     {type:'failed',id:jobId,error:C.comfyConnectionError(e,comfyBase())});
+   render(); if(!batch)toast('ComfyUI 生成失敗，已保留交接包匯出路線');
+ }
+}
+
 function tabScript(el){ const p=project;
+ const epNow=(p.kind==='series')?currentEpisode():null;
  el.innerHTML=`<div class="card"><h2>${t('scriptTitle')}</h2>
+ ${epNow?`<div class="why">📺 ${t('episode',{a:epNow.index})}《${esc(epNow.title)}》· 原文章節：${esc((epNow.sourceRange||{}).label||'')}
+  <div class="row" style="margin-top:10px">
+  <button class="btn small" id="epSkeleton">🧩 本機由原文拆場景骨架</button>
+  <button class="btn small secondary" id="epAIAdapt">✨ 用自己 Key／本地 Agent 改編呢集</button>
+  <button class="btn small secondary" id="epDone">✅ 標記呢集完成</button></div>
+  <p class="small muted">⚖️ ${t('copyrightNote')}</p>
+  <details><summary>呢集原文範圍（只存本機）</summary><pre class="prompt">${esc((epNow.sourceText||'').slice(0,4000))}</pre></details></div>`:''}
  <p class="muted small">${t('scriptLocal')} · ${t('scriptAINote')}</p>
  <div class="row"><button class="btn small secondary" id="scRegen">↻ 本機重新生成</button>
  <label>編劇 Agent <select id="scAgent"><option value="">自動</option>
@@ -388,6 +1609,37 @@ function tabScript(el){ const p=project;
    <label class="field"><span>字幕</span>
    <input type="text" data-sc-sub="${i}" value="${esc(s.subtitle)}"></label></div></div>`).join('')}
  </div>`;
+ const epSk=$('#epSkeleton'); if(epSk)epSk.onclick=()=>{const ep=currentEpisode();
+   project.scenes=C.episodeScriptSkeleton(ep,{characters:project.characters});
+   ep.status='script';saveProject();render();toast('已由原文拆出 '+project.scenes.length+' 場劇本骨架（本機免費）');};
+ const epDone=$('#epDone'); if(epDone)epDone.onclick=()=>{currentEpisode().status='done';
+   saveProject();toast('呢集已標記完成，去系列總覽睇進度');};
+ const epAI=$('#epAIAdapt'); if(epAI)epAI.onclick=()=>{const ep=currentEpisode();
+   const slot=keyForRole('writer');
+   if(!slot){toast('未設定編劇 Agent：去 AI Key 中心加本地 Agent（私隱優先）或免費 Key，或者用本機骨架');
+     nav('keys');return;}
+   const isLocal=/localhost|127\.0\.0\.1|192\.168\.|10\./.test(slot.base||'');
+   const payload='系列：'+project.title+'\n系列聖經梗概：'+((project.series.bible||{}).logline||'')+
+     '\n世界觀：'+((project.series.bible||{}).world||'')+
+     '\n角色（跨集鎖定）：'+JSON.stringify(project.characters)+
+     '\n第 '+ep.index+' 集《'+ep.title+'》梗概：'+ep.synopsis+
+     '\n開場鈎子：'+ep.hook+'\n結尾懸念：'+ep.cliffhanger+
+     '\n本集原文（用戶自己有權使用嘅作品）：\n'+(ep.sourceText||'').slice(0,6000);
+   confirmSend((isLocal?'🔒 本地 Agent：內容唔離開你部機／屋企網絡。\n':'⚠️ 雲端 Agent：以下原文會傳去你揀嘅供應商，請確認你有權使用呢段文字。\n')+payload,
+   async()=>{toast(t('loading'));
+     try{const out=await aiChat(slot,'你係香港動畫編劇，將小說改編成動畫劇本：保留角色一致性同伏筆，廣東話對白、繁體字幕。輸出 JSON：{scenes:[{index,action,dialogue,subtitle}]}，只輸出 JSON。',payload);
+       const m=out.match(/\{[\s\S]*\}/); if(!m)throw new Error('AI 回覆唔係 JSON');
+       const j=JSON.parse(m[0]);
+       if(!(j.scenes||[]).length)throw new Error('AI 冇回傳場景');
+       const parts=C.splitShots(ep.estDuration||project.duration,j.scenes.length);
+       project.scenes=j.scenes.map((ns,i)=>({id:'s'+(i+1),index:i+1,seconds:parts[i].seconds,start:parts[i].start,
+         beat:'AI 改編',shotSize:'中景',camera:'固定',cameraEn:'static',speed:'normal',
+         action:ns.action||'',dialogue:ns.dialogue||'',subtitle:ns.subtitle||ns.dialogue||'',
+         sfx:'',assetRefs:[],lipSync:!!ns.dialogue,versions:[]}));
+       ep.status='script';logUsage({provider:slot.provider,task:'小說改編第'+ep.index+'集',ok:true,estCost:slot.unitPrice||0});
+       saveProject();render();toast('AI 改編完成，已入分鏡流程');}
+     catch(e){logUsage({provider:slot.provider,task:'小說改編',ok:false,estCost:0});
+       toast(t('error')+': '+e.message+'（已保留本機骨架）');}});};
  const bind=(attr,fn)=>$$('#tabBody ['+attr+']').forEach(inp=>inp.onchange=()=>{fn(Number(inp.getAttribute(attr)),inp.value);saveProject();});
  bind('data-sc-action',(i,v)=>project.scenes[i].action=v);
  bind('data-sc-dia',(i,v)=>{project.scenes[i].dialogue=v;});
@@ -441,6 +1693,7 @@ function assetCard(a,i,isChar){ const typeZh={character:'👤 角色',scene:'�
  <label class="field"><span>${t('assetLook')}</span><input type="text" data-a-look="${i}" data-char="${isChar?1:0}" value="${esc(a.appearance||'')}"></label>
  <label class="field"><span>${t('assetOutfit')}</span><input type="text" data-a-outfit="${i}" data-char="${isChar?1:0}" value="${esc(a.outfit||'')}"></label>
  <label class="field"><span>${t('assetPersonality')}</span><input type="text" data-a-per="${i}" data-char="${isChar?1:0}" value="${esc(a.personality||'')}"></label></div>
+ ${isChar?`<label class="field"><span>聲線（跨集鎖定）</span><input type="text" data-a-voice="${i}" data-char="1" value="${esc(a.voice||'')}" placeholder="廣東話少女聲，溫暖"></label>`:''}
  <label class="field"><span>🔒 ${t('assetLocked')}</span><input type="text" data-a-locked="${i}" data-char="${isChar?1:0}" value="${esc(a.locked||'')}"></label>
  <label class="field"><span>${t('refImage')}</span><input type="file" accept="image/*" data-a-ref="${i}" data-char="${isChar?1:0}"></label></div>`; }
 function tabAssets(el){ const p=project; const st=C.styleById(p.style);
@@ -455,10 +1708,16 @@ function tabAssets(el){ const p=project; const st=C.styleById(p.style);
  ${p.assets.map((a,i)=>assetCard(a,i,false)).join('')}</div>`;
  const target=inp=>inp.dataset.char==='1'?project.characters[Number(inp.dataset.aName||inp.dataset.aLook||inp.dataset.aOutfit||inp.dataset.aPer||inp.dataset.aLocked||inp.dataset.aRef)]
    :project.assets[Number(inp.dataset.aName||inp.dataset.aLook||inp.dataset.aOutfit||inp.dataset.aPer||inp.dataset.aLocked||inp.dataset.aRef)];
- const bind=(attr,field)=>$$('#tabBody ['+attr+']').forEach(inp=>inp.onchange=()=>{target(inp)[field]=inp.value;saveProject();
-   toast('資產已更新，所有鏡頭提示詞即時同步');});
+ const bind=(attr,field)=>$$('#tabBody ['+attr+']').forEach(inp=>inp.onchange=()=>{
+   const obj=target(inp); const oldName=obj.name; obj[field]=inp.value; saveProject();
+   let msg='資產已更新，所有鏡頭提示詞即時同步';
+   if(project.kind==='series'&&project.series){
+     const aff=[...new Set([...C.affectedEpisodes(project.series,oldName),
+       ...C.affectedEpisodes(project.series,obj.name)])].sort((a,b)=>a-b);
+     if(aff.length)msg='⚠️ 改咗 @'+obj.name+'，影響第 '+aff.join('、')+' 集，記得逐集檢查一致性';}
+   toast(msg);});
  bind('data-a-name','name');bind('data-a-look','appearance');bind('data-a-outfit','outfit');
- bind('data-a-per','personality');bind('data-a-locked','locked');
+ bind('data-a-per','personality');bind('data-a-locked','locked');bind('data-a-voice','voice');
  $$('#tabBody [data-a-ref]').forEach(inp=>inp.onchange=()=>{const f=inp.files[0];if(!f)return;
    const r=new FileReader();r.onload=()=>{target(inp).refImage=r.result;saveProject();render();};r.readAsDataURL(f);});
  $$('#tabBody [data-asset-del]').forEach(b=>b.onclick=()=>{project.assets.splice(Number(b.dataset.assetDel),1);saveProject();render();});
@@ -469,7 +1728,67 @@ function tabAssets(el){ const p=project; const st=C.styleById(p.style);
 
 function tabBoard(el){ const p=project; const total=C.totalSeconds(p.scenes);
  const ok=Math.abs(total-p.duration)<0.15;
- el.innerHTML=`<div class="card"><h2>${t('boardTitle')}</h2><p class="muted">${t('boardNote')}</p>
+ const rhythm=C.rhythmData(p.scenes); const cont=C.continuityRules(p.scenes);
+ const sugg=C.storyboardSuggestions(p.scenes); const colors=C.colorScript(p.scenes);
+ const maxEmo=10;
+ el.innerHTML=`<div class="card"><h2>🎞 ${t('boardTitle')}設計中心</h2><p class="muted">${t('boardNote')}</p>
+ <div class="row" role="group" aria-label="分鏡檢視">
+ ${[['grid','🖼 格仔圖板'],['list','📋 列表'],['timeline','⏱ 時間軸']].map(v=>
+  `<button class="btn small ${boardView===v[0]?'':'secondary'}" data-board-view="${v[0]}" aria-pressed="${boardView===v[0]}">${v[1]}</button>`).join('')}
+ <button class="btn small secondary" id="bdPrint">🖨 分鏡表列印版／PDF</button>
+ <button class="btn small secondary" id="bdCsv2">⬇ 分鏡 CSV</button>
+ <button class="btn small secondary" id="bdPng">🖼 圖板 PNG</button></div>
+ <h3>🎨 Color Script 全集色彩節奏</h3>
+ <div class="row" style="gap:4px" aria-label="色彩節奏">${colors.map(c=>
+  `<span title="鏡 ${c.index} ${esc(c.tone)} ${esc(c.lighting)}" style="flex:1;min-width:26px;height:34px;border-radius:8px;background:${c.color};display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:.8em">${c.index}</span>`).join('')}</div>
+ <h3>📈 節奏圖（逐鏡時長／情緒強度）</h3>
+ <div aria-label="節奏圖">${rhythm.points.map(pt=>`<div class="row" style="gap:8px;margin:3px 0">
+   <span style="width:52px" class="small">鏡 ${pt.index}</span>
+   <span style="flex:1;background:var(--surface2);border-radius:8px;height:20px;position:relative">
+   <span style="position:absolute;left:0;top:0;height:20px;border-radius:8px;background:var(--accent);width:${pt.emotion/maxEmo*100}%"></span></span>
+   <span class="small muted">${pt.seconds}s · 情緒 ${pt.emotion}/10</span></div>`).join('')}</div>
+ <p class="small muted">平均情緒 ${rhythm.avgEmotion}/10 · 總長 ${rhythm.total} 秒。animatic 逐鏡計時喺下面每鏡秒數微調（0.5 秒步進）。</p>
+ ${rhythm.flags.map(f=>`<div class="why">⚠️ ${esc(f.msg)}</div>`).join('')}
+ <h3>🔍 連續性規則檢查</h3>
+ <div class="timeline">${cont.map(x=>`<div>${x.type==='ok'?'✅':'⚠️'} ${esc(x.msg)}</div>`).join('')}</div>
+ ${sugg.length?`<h3>💡 分鏡安排建議</h3>${sugg.map((sg,i)=>`<div class="shot">
+   <strong>${esc(sg.title)}</strong><span class="muted small">（插入第 ${sg.insertAfter} 鏡之後）${esc(sg.reason)}</span>
+   <button class="btn small" data-bd-sugg="${i}">加入呢鏡</button></div>`).join('')}`:''}
+
+ <h3>🎥 運鏡預設卡（唔識運鏡都得，一撳套用）</h3>
+ <p class="small muted">揀邊一鏡，再撳運鏡卡（可疊加最多 4 個，按次序執行），系統自動寫好描述。機身質感：現代／35mm 菲林／8mm／DV。</p>
+ <div class="row"><span id="bdCamStack" class="small">已揀運鏡：未揀（撳下面卡加入）</span>
+ <button class="btn small warm" id="bdCamApply">套用運鏡到呢一鏡</button>
+ <button class="btn small secondary" id="bdCamClear">清除</button></div>
+ <h4>🧩 槽位輸入（唔使寫長文，填格就得）</h4>
+ <div class="two">
+ <label class="field"><span>角色</span><input type="text" id="slotChar" placeholder="小晴，黃色外套"></label>
+ <label class="field"><span>場景</span><input type="text" id="slotScene" placeholder="海邊舊燈塔，黃昏"></label>
+ <label class="field"><span>道具</span><input type="text" id="slotProp" placeholder="星星燈"></label>
+ <label class="field"><span>動作／氣氛</span><input type="text" id="slotAction" placeholder="行前，溫暖"></label></div>
+ <div class="row"><button class="btn small secondary" id="slotApply">砌好描述套用到呢一鏡</button></div>
+ <div class="row"><label class="field" style="flex:1"><span>套用到邊一鏡</span>
+ <select id="bdCamShot">${p.scenes.map((sc,i)=>`<option value="${i}">鏡 ${sc.index} · ${esc((sc.action||'').slice(0,24))}</option>`).join('')}</select></label>
+ <label class="field" style="flex:1"><span>機身質感</span>
+ <select id="bdCamBody">${C.CAMERA_BODY_PRESETS.map(b=>`<option value="${b.id}">${esc(b.zh)}（${esc(b.use)}）</option>`).join('')}</select></label></div>
+ <div class="choice-grid">${C.CAMERA_PRESETS.map(pr=>`<button class="choice" data-cam-preset="${pr.id}">
+  <strong>${pr.icon} ${esc(pr.zh)}</strong><span class="muted small">揀呢個會點：${esc(pr.use)}</span></button>`).join('')}</div>
+ ${boardView==='grid'?`<div class="frame-grid" style="margin:16px 0">${p.scenes.map((sc,i)=>`
+   <div class="shot" style="margin:0" draggable="true" data-bd-card="${i}">
+   <div style="position:relative">${sc.frame?`<img class="frame-img" src="${sc.frame}" alt="鏡 ${sc.index}">`:'<div class="why" style="text-align:center">未生成關鍵幀</div>'}
+   ${(()=>{const v=C.platformPlan(p.platforms).versions[0];return `<div aria-label="平台安全區" title="安全區：重要畫面放框內，避開平台按鈕"
+     style="position:absolute;top:${v.safe.top}%;bottom:${v.safe.bottom}%;left:${v.safe.left}%;right:${v.safe.right}%;
+     border:2px dashed #ffb020;border-radius:8px;pointer-events:none"></div>`;})()}</div>
+   <p class="small muted">🟨 虛線框＝平台安全區 · ${esc(C.safeMarginAdvice(sc,C.platformPlan(p.platforms))[0])}</p>
+   <p><strong>鏡 ${sc.index}</strong> · ${esc(sc.shotSize)} · ${esc(sc.camera)} · ${sc.seconds}s<br>
+   <span class="small muted">${esc((sc.action||'').slice(0,60))}</span></p>
+   <div class="row"><button class="btn small secondary" data-up="${i}">↑</button>
+   <button class="btn small secondary" data-down="${i}">↓</button></div></div>`).join('')}</div>`:''}
+ ${boardView==='timeline'?`<div class="timeline" style="margin:16px 0">${p.scenes.map(sc=>
+   `<div><strong>${sc.start}s–${Math.round((sc.start+sc.seconds)*10)/10}s · 鏡 ${sc.index}</strong>
+   ${esc(sc.shotSize)} ${esc(sc.camera)} · 情緒 ${C.sceneEmotion(sc)}/10<br>
+   <span class="small muted">${esc(sc.action||'')}</span></div>`).join('')}</div>`:''}
+
  <div class="estimate">${t('totalTime')} <strong>${total}${t('seconds')}</strong> / ${t('targetTime')} ${p.duration}${t('seconds')}
  ${ok?'✅ 啱啱好':'⚠️ 未對齊，改逐鏡秒數或撳重新拆鏡'}</div>
  <div class="row"><button class="btn small" id="bdAdd">${t('addShot')}</button>
@@ -481,7 +1800,7 @@ function tabBoard(el){ const p=project; const total=C.totalSeconds(p.scenes);
   <button class="btn small danger" data-delshot="${i}">${t('delete')}</button></span></div>
   <div class="three">
   <label class="field"><span>秒數</span><input type="number" step="0.5" min="0.5" data-b-sec="${i}" value="${s.seconds}"></label>
-  <label class="field"><span>景別</span><select data-b-size="${i}">${['大遠景','全景','中景','中近景','近景','特寫'].map(x=>`<option ${s.shotSize===x?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label class="field"><span>景別</span><select data-b-size="${i}">${C.SHOT_SIZES.map(x=>`<option ${s.shotSize===x?'selected':''}>${x}</option>`).join('')}</select></label>
   <label class="field"><span>運鏡</span><select data-b-cam="${i}">${['固定','推近','快速推近','拉遠','橫移','跟拍','環繞','升降'].map(x=>`<option ${s.camera===x?'selected':''}>${x}</option>`).join('')}</select></label>
   <label class="field"><span>速度</span><select data-b-speed="${i}">${[['slow','慢'],['normal','正常'],['fast','快']].map(x=>`<option value="${x[0]}" ${s.speed===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></label>
   <label class="field"><span>資產引用（@名稱，空格分隔）</span><input type="text" data-b-refs="${i}" value="${esc((s.assetRefs||[]).join(' '))}" placeholder="@池塘 @救生圈"></label>
@@ -490,6 +1809,25 @@ function tabBoard(el){ const p=project; const total=C.totalSeconds(p.scenes);
   <label class="field"><span>預設動作標籤</span><select data-b-acttag="${i}">${['','行路','揮手','講嘢','跑','跳','坐低','指向前方','擁抱'].map(x=>`<option ${s.actionTag===x?'selected':''}>${x||'（自訂）'}</option>`).join('')}</select></label>
   <label class="field"><span>表情標籤</span><select data-b-expr="${i}">${['','開心','驚訝','傷心','嬲','諗緊嘢','堅定','害羞'].map(x=>`<option ${s.expression===x?'selected':''}>${x||'（無）'}</option>`).join('')}</select></label>
   <label class="field"><span>嘴形（lip-sync 表）</span><select data-b-mouth="${i}">${['','A 張口','E 咧嘴','I 微笑齒','O 圓口','U 嘟嘴','閉口'].map(x=>`<option ${s.mouth===x?'selected':''}>${x||'（無）'}</option>`).join('')}</select></label></div>
+  <div class="three">
+  <label class="field"><span>機位角度</span><select data-b-angle="${i}">${C.CAMERA_ANGLES.map(x=>`<option ${s.angle===x?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label class="field"><span>焦段感</span><select data-b-focal="${i}">${C.FOCAL_FEELS.map(x=>`<option ${s.focal===x?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label class="field"><span>構圖法則</span><select data-b-comp="${i}">${C.COMPOSITIONS.map(x=>`<option ${s.composition===x?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label class="field"><span>光線</span><select data-b-light="${i}">${C.LIGHTINGS.map(x=>`<option ${s.lighting===x?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label class="field"><span>色調 color script</span><select data-b-tone="${i}">${Object.keys(C.COLOR_TONES).map(x=>`<option value="${x}" ${s.colorTone===x?'selected':''}>${x}</option>`).join('')}</select></label>
+  <label class="field"><span>情緒強度 1–10</span><input type="number" min="1" max="10" data-b-emo="${i}" value="${C.sceneEmotion(s)}"></label>
+  <label class="field"><span>角色左右方向（180°軸線）</span><select data-b-dir="${i}">
+   ${[['','未標'],['left','向左'],['right','向右'],['center','中心']].map(x=>`<option value="${x[0]}" ${s.screenDirection===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></label>
+  <label class="field"><span>視線方向</span><select data-b-eye="${i}">
+   ${[['','未標'],['left','望左'],['right','望右'],['camera','望鏡頭']].map(x=>`<option value="${x[0]}" ${s.eyeline===x[0]?'selected':''}>${x[1]}</option>`).join('')}</select></label>
+  <label class="field"><span>運鏡速度曲線</span><select data-b-curve="${i}">
+   ${['勻速','慢入快出','快入慢出','停頓再推','呼吸感微動'].map(x=>`<option ${s.speedCurve===x?'selected':''}>${x}</option>`).join('')}</select></label></div>
+  <div class="two">
+  <label class="field"><span>道具狀態</span><input type="text" data-b-prop="${i}" value="${esc(s.propState||'')}" placeholder="例如：星星燈喺小晴手上"></label>
+  <label class="field"><span>服裝銜接</span><input type="text" data-b-costume="${i}" value="${esc(s.costumeNote||'')}" placeholder="例如：黃色外套"></label></div>
+  <div class="switch-row"><span class="small"><strong>一致性清單：</strong></span>
+  ${C.consistencyChecklist(s).items.map(it=>`<label><input type="checkbox" data-b-cons="${i}:${it.key}" ${it.done?'checked':''}> ${it.zh}</label>`).join('')}
+  </div>
   <label class="field"><span>動作（可用 @資產名）</span><textarea data-b-action="${i}">${esc(s.action)}</textarea></label>
   <div class="two"><label class="field"><span>對白／旁白</span><input type="text" data-b-dia="${i}" value="${esc(s.dialogue)}"></label>
   <label class="field"><span>音效</span><input type="text" data-b-sfx="${i}" value="${esc(s.sfx||'')}"></label></div>
@@ -513,12 +1851,59 @@ function tabBoard(el){ const p=project; const total=C.totalSeconds(p.scenes);
  bind('data-b-action',(i,v)=>project.scenes[i].action=v);
  bind('data-b-dia',(i,v)=>{project.scenes[i].dialogue=v;project.scenes[i].subtitle=v;});
  bind('data-b-sfx',(i,v)=>project.scenes[i].sfx=v);
+ bind('data-b-angle',(i,v)=>project.scenes[i].angle=v);
+ bind('data-b-focal',(i,v)=>project.scenes[i].focal=v);
+ bind('data-b-comp',(i,v)=>project.scenes[i].composition=v);
+ bind('data-b-light',(i,v)=>project.scenes[i].lighting=v);
+ bind('data-b-tone',(i,v)=>project.scenes[i].colorTone=v);
+ bind('data-b-emo',(i,v)=>project.scenes[i].emotion=Math.max(1,Math.min(10,Number(v)||5)));
+ bind('data-b-dir',(i,v)=>project.scenes[i].screenDirection=v);
+ bind('data-b-eye',(i,v)=>project.scenes[i].eyeline=v);
+ bind('data-b-curve',(i,v)=>project.scenes[i].speedCurve=v);
+ bind('data-b-prop',(i,v)=>project.scenes[i].propState=v);
+ bind('data-b-costume',(i,v)=>project.scenes[i].costumeNote=v);
+ $$('#tabBody [data-b-cons]').forEach(c=>c.onchange=()=>{const [i,key]=c.dataset.bCons.split(':');
+   const sc=project.scenes[Number(i)];sc.consistency=sc.consistency||{};
+   sc.consistency[key]=c.checked;saveProject();});
+ $$('#tabBody [data-board-view]').forEach(b=>b.onclick=()=>{boardView=b.dataset.boardView;render();});
+ $$('#tabBody [data-bd-sugg]').forEach(b=>b.onclick=()=>{
+   project.scenes=C.applyStoryboardSuggestion(project.scenes,sugg[Number(b.dataset.bdSugg)]);
+   saveProject();render();toast('建議鏡已加入，可再改');});
+ $$('#tabBody [data-bd-card]').forEach(card=>{
+   card.addEventListener('dragstart',e=>e.dataTransfer.setData('text/plain',card.dataset.bdCard));
+   card.addEventListener('dragover',e=>e.preventDefault());
+   card.addEventListener('drop',e=>{e.preventDefault();
+     const from=Number(e.dataTransfer.getData('text/plain')),to=Number(card.dataset.bdCard);
+     if(isNaN(from)||from===to)return;const arr=project.scenes;const [mv]=arr.splice(from,1);
+     arr.splice(to,0,mv);let tt=0;arr.forEach((x,k)=>{x.index=k+1;x.start=Math.round(tt*10)/10;tt+=Number(x.seconds||0);});
+     saveProject();render();});});
+ const bdPrint=$('#bdPrint'); if(bdPrint)bdPrint.onclick=()=>{
+   downloadText((p.title||'anistage')+'-storyboard-print.html',storyboardPrintHtml(p),'text/html;charset=utf-8');
+   toast('分鏡表列印版已下載，開嚟列印或存 PDF');};
+ const bdCsv2=$('#bdCsv2'); if(bdCsv2)bdCsv2.onclick=()=>
+   downloadText((p.title||'anistage')+'-storyboard.csv',C.buildCsv(p.scenes,p,allAssets()),'text/csv;charset=utf-8');
+ const bdPng=$('#bdPng'); if(bdPng)bdPng.onclick=()=>downloadBoardPng(p);
  $$('#tabBody [data-up]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.up);if(i>0){
    [project.scenes[i-1],project.scenes[i]]=[project.scenes[i],project.scenes[i-1]];retime();saveProject();render();}});
  $$('#tabBody [data-down]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.down);
    if(i<project.scenes.length-1){[project.scenes[i+1],project.scenes[i]]=[project.scenes[i],project.scenes[i+1]];retime();saveProject();render();}});
  $$('#tabBody [data-delshot]').forEach(b=>b.onclick=()=>{if(project.scenes.length<=1){toast('至少保留一鏡');return;}
    project.scenes.splice(Number(b.dataset.delshot),1);retime();saveProject();render();});
+  let camStack=[];
+ const showStack=()=>{const el2=$('#bdCamStack'); if(el2)el2.textContent='已揀運鏡（按次序）：'+
+   (camStack.length?camStack.map(id=>(C.CAMERA_PRESETS.find(x=>x.id===id)||{}).zh).join(' → '):'未揀（撳下面卡加入）');};
+ $$('#tabBody [data-cam-preset]').forEach(b=>b.onclick=()=>{
+   if(camStack.length>=4){toast('最多疊加 4 個運鏡');return;}
+   camStack.push(b.dataset.camPreset);showStack();});
+ const ca=$('#bdCamApply'); if(ca)ca.onclick=()=>{const i=Number($('#bdCamShot').value)||0;
+   p.scenes[i]=C.applyCameraStack(p.scenes[i],camStack,$('#bdCamBody').value);
+   saveProject();render();toast('已套用運鏡：'+p.scenes[i].camera);};
+ const cc=$('#bdCamClear'); if(cc)cc.onclick=()=>{camStack=[];showStack();};
+ const sa=$('#slotApply'); if(sa)sa.onclick=()=>{const i=Number($('#bdCamShot').value)||0;
+   const built=C.buildSlotPrompt({character:$('#slotChar').value.trim(),scene:$('#slotScene').value.trim(),
+     prop:$('#slotProp').value.trim(),action:$('#slotAction').value.trim()});
+   if(built.zh)p.scenes[i].action=built.zh;
+   saveProject();render();toast(built.plain);};
  $('#bdAdd').onclick=()=>{project.scenes.push({id:'s'+Date.now(),index:project.scenes.length+1,seconds:4,start:0,
    beat:'新鏡頭',shotSize:'中景',camera:'固定',cameraEn:'static',speed:'normal',action:'新動作',dialogue:'',subtitle:'',sfx:'',assetRefs:[],lipSync:false,versions:[]});
    retime();saveProject();render();};
@@ -578,6 +1963,37 @@ function frameDataUrl(p,scene){ const f=C.FORMATS[p.ratio]||C.FORMATS['16:9'];
  cv.width=Math.round(f.w*scale);cv.height=Math.round(f.h*scale);
  drawFrame(cv.getContext('2d'),cv.width,cv.height,p,scene,0);
  return cv.toDataURL('image/png'); }
+function storyboardPrintHtml(p){ const colors=C.colorScript(p.scenes);
+ return `<!DOCTYPE html><html lang="zh-Hant-HK"><head><meta charset="utf-8">
+ <title>${esc(p.title||'')} 分鏡表</title><style>
+ body{font-family:sans-serif;max-width:1000px;margin:28px auto;padding:0 18px;line-height:1.65;color:#1b1f4b}
+ table{border-collapse:collapse;width:100%}th,td{border:1px solid #bbb;padding:8px;text-align:left;vertical-align:top}
+ .strip{display:flex;gap:3px}.strip span{flex:1;height:26px;border-radius:6px;color:#fff;text-align:center;font-weight:700}
+ @media print{button{display:none}}</style></head><body>
+ <h1>${esc(p.title||'未命名')} — 分鏡表</h1>
+ <p>${p.duration} 秒 · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)} · ${p.scenes.length} 鏡</p>
+ <div class="strip">${colors.map(c=>`<span style="background:${c.color}">${c.index}</span>`).join('')}</div>
+ <table><tr><th>鏡</th><th>秒數</th><th>景別／機位／構圖</th><th>光線色調</th><th>動作</th><th>對白</th><th>資產</th></tr>
+ ${p.scenes.map((s,i)=>`<tr><td>${s.index}</td><td>${s.seconds}</td>
+ <td>${esc(s.shotSize)}／${esc(s.angle||'平視')}／${esc(s.composition||'三分法')}<br>${esc(s.camera)} ${esc(s.speedCurve||'')}</td>
+ <td>${esc(s.lighting||'')} ${esc(colors[i].tone)}</td><td>${esc(s.action||'')}</td>
+ <td>${esc(s.dialogue||'')}</td><td>${esc((s.assetRefs||[]).join(' '))}</td></tr>`).join('')}
+ </table><p><small>逐幀工坊 AniStage Studio 匯出 · 列印或存 PDF</small></p>
+ <button onclick="window.print()">列印 / 存 PDF</button></body></html>`; }
+function downloadBoardPng(p){ const cols=4,cellW=320,cellH=240;
+ const rows=Math.ceil(p.scenes.length/cols);
+ const cv=document.createElement('canvas');cv.width=cols*cellW;cv.height=rows*cellH+60;
+ const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+ ctx.fillStyle='#1b1f4b';ctx.font='bold 26px sans-serif';
+ ctx.fillText((p.title||'分鏡圖板')+' — 分鏡圖板',18,38);
+ p.scenes.forEach((s,i)=>{const x=(i%cols)*cellW+10,y=60+Math.floor(i/cols)*cellH+10;
+   ctx.save();ctx.translate(x,y);
+   drawFrame(ctx,cellW-20,cellH-70,p,s,0);ctx.restore();
+   ctx.fillStyle='#1b1f4b';ctx.font='bold 17px sans-serif';
+   ctx.fillText('鏡 '+s.index+' '+s.shotSize+' '+s.camera+' '+s.seconds+'s',x+4,y+cellH-42);
+   ctx.font='14px sans-serif';ctx.fillText((s.action||'').slice(0,26),x+4,y+cellH-20);});
+ cv.toBlob(b=>{download((p.title||'anistage')+'-storyboard-board.png',b);
+   toast('分鏡圖板 PNG 已下載');},'image/png'); }
 function tabFrames(el){ const p=project;
  el.innerHTML=`<div class="card"><h2>${t('framesTitle')}</h2><p class="muted">${t('framesNote')}</p>
  <div class="row"><button class="btn small" id="frAll">${t('genAllFrames')}</button>
@@ -669,7 +2085,13 @@ function drawStageAt(ctx,w,h,p,time){
  const fade=Math.min(prog,1-prog);
  if(fade<.12&&!settings.reduceMotion){ctx.fillStyle='rgba(10,10,25,'+(0.55*(1-fade/.12))+')';ctx.fillRect(0,0,w,h);}
  // subtitle burn-in for preview/render
- const sub=(scene.subtitle||scene.dialogue||'').trim();
+ let sub=(scene.subtitle||scene.dialogue||'').trim();
+ if(p.burnLang&&p.languages&&p.languages.versions&&p.languages.versions[p.burnLang]){
+   const scope=langScopeKey(p); const ver=p.languages.versions[p.burnLang];
+   const epData=ver.episodes&&ver.episodes[scope];
+   const line=epData&&epData.lines&&epData.lines.find(l=>l.sceneId===scene.id);
+   if(line&&(line.subtitle||line.dialogue))sub=(line.subtitle||line.dialogue).trim();
+   else if(line)sub=''; }
  if(sub&&p.subtitle!=='none'){ ctx.font='bold '+Math.max(18,h*.042)+'px sans-serif';ctx.textAlign='center';
    const tw=ctx.measureText(sub).width;const bw=Math.min(w-24,tw+36);
    ctx.fillStyle='rgba(0,0,0,.62)';const bx=(w-bw)/2,by=h-Math.max(56,h*.11);
@@ -837,6 +2259,24 @@ function tabExport(el){ const p=project;
  <button class="choice" id="exDeck"><strong>📑 製作簡報（可列印 HTML）</strong><span class="muted">Pitch deck，列印存 PDF</span></button>
  <button class="choice" id="exReview"><strong>✅ QC 紀錄匯出</strong><span class="muted">逐鏡待檢／通過／要改＋備註＋版本（本機）</span></button>
  </div>
+ ${p.kind==='series'?`<div class="card" style="box-shadow:none"><h3>📚 ${t('seriesExport')}</h3>
+ <div class="row"><button class="btn small" id="exSeScripts">全系列劇本包</button>
+ <button class="btn small secondary" id="exSeCsv">分集表 CSV</button>
+ <button class="btn small secondary" id="exSeJson">系列 JSON（剔 Key）</button>
+ <button class="btn small secondary" id="exSePrompts">逐集提示詞包</button></div></div>`:''}
+ <div class="card" style="box-shadow:none"><h3>🧩 逐鏡參考包（Vidu／Kling／即夢多參考）</h3>
+ <p class="small muted">角色多角度／表情表、服裝、場景、道具參考圖清單＋逐鏡對應＋每模型參數建議。</p>
+ <button class="btn small" id="exRefPack">⬇ 下載逐鏡參考包</button></div>
+ <div class="card" style="box-shadow:none"><h3>💰 成本估算器（你自己帳戶）</h3>
+ <div class="three">
+ <label class="field"><span>模型／路線</span><select id="costModel">
+ ${C.COST_MODELS.map(m=>`<option value="${m.id}">${esc(m.name)}${m.kind==='free'?'（免費）':''}</option>`).join('')}</select></label>
+ <label class="field"><span>自填每秒單價下限 HK$</span><input type="number" id="costLow" min="0" step="0.1" placeholder="查官網填"></label>
+ <label class="field"><span>自填每秒單價上限 HK$</span><input type="number" id="costHigh" min="0" step="0.1" placeholder="查官網填"></label></div>
+ <div class="estimate" id="costResult"></div></div>
+ <div class="card" style="box-shadow:none"><h3>📣 發布包（逐平台，唔自動上載）</h3>
+ <p class="small muted">YouTube／小紅書／TikTok／Reels／Bilibili：標題、描述、標籤、封面尺寸、字幕檔對應（按語言版同集數）。</p>
+ <button class="btn small" id="exPublishPack">⬇ 下載發布包</button></div>
  ${settings.mode==='pro'?`<div class="card" style="box-shadow:none"><h3>${t('proOnly')}</h3>
  <p class="small muted">${t('costEst')}：${p.scenes.length} 鏡 × 外部逐鏡生成（按平台點數，官網為準）；本機樣片 $0。
  ${t('batchQueue')}：逐鏡 AI 生圖會逐張確認傳送，唔會一次過燒晒額度。Seed 記錄喺項目 JSON。</p></div>`:''}
@@ -857,13 +2297,31 @@ function tabExport(el){ const p=project;
    files.push({name:'README.txt',data:new TextEncoder().encode('PNG keyframe sequence from AniStage Studio.\nImport into OpenToonz / Krita / FlipaClip / Synfig for hand-drawn in-betweening.\nShot timing: see storyboard CSV.\n')});
    download((p.title||'anistage')+'-png-sequence.zip',zipStore(files));toast('PNG 序列包已下載');};
  $('#exDeck').onclick=()=>downloadText((p.title||'anistage')+'-pitch-deck.html',pitchDeckHtml(p),'text/html;charset=utf-8');
+ const refB=$('#exRefPack'); if(refB)refB.onclick=()=>
+   downloadText((p.title||'anistage')+'-reference-pack.txt',C.buildReferencePack(p,allAssets()));
+ const pubB=$('#exPublishPack'); if(pubB)pubB.onclick=()=>
+   downloadText((p.title||'anistage')+'-publish-pack.txt',C.buildPublishPack(p));
+ const costCalc=()=>{const r=C.estimateCostRange(p.scenes,{model:$('#costModel').value,
+   unitLow:Number($('#costLow').value)||0,unitHigh:Number($('#costHigh').value)||0,
+   resolution:p.resolution});
+   $('#costResult').innerHTML='💰 <strong>'+esc(r.model)+'</strong> · '+r.shots+' 鏡 · '+r.totalSec+' 秒 · '+
+   (r.kind==='free'?'費用 <strong>0</strong>':r.known?'估算 <strong>'+r.currency+r.low+' – '+r.currency+r.high+'</strong>':'<strong>未填單價，唔估假價</strong>')+
+   '<br><span class="small">'+esc(r.note)+'</span>';};
+ ['costModel','costLow','costHigh'].forEach(id=>{const el=document.getElementById(id);
+   if(el)el.oninput=costCalc;}); if($('#costModel'))costCalc();
+ const exSe=(id,fn)=>{const b=$(id);if(b)b.onclick=fn;};
+ exSe('#exSeScripts',()=>downloadText((p.title||'series')+'-series-scripts.md',C.buildSeriesScriptPack(p),'text/markdown;charset=utf-8'));
+ exSe('#exSeCsv',()=>downloadText((p.title||'series')+'-episodes.csv',C.buildSeriesCsv(p.series),'text/csv;charset=utf-8'));
+ exSe('#exSeJson',()=>downloadText((p.title||'series')+'-series.json',C.exportSeriesJson(p),'application/json'));
+ exSe('#exSePrompts',()=>downloadText((p.title||'series')+'-series-prompts.txt',C.buildSeriesPromptPack(p,allAssets())));
  $('#exReview').onclick=()=>downloadText((p.title||'anistage')+'-review.json',JSON.stringify({
    title:p.title,exportedAt:new Date().toISOString(),
    shots:p.scenes.map(s=>({shot:s.index,review:s.review||'pending',comment:s.reviewComment||'',
      reviewedAt:s.reviewAt||null,versions:(s.versions||[]).length}))},null,2),'application/json');
 }
 function tabFlow(el){ const p=project;
- const nodes=[['script','📝 劇本',p.scenes.length+' 場'],['assets','🧩 資產庫',allAssets().length+' 個資產'],
+ const nodes=[...(p.kind==='series'?[['series','📚 系列總覽',p.series.episodes.length+' 集'],['bible','📖 系列聖經','伏筆 '+(p.series.bible.foreshadows||[]).length]]:[]),
+  ['script','📝 劇本',p.scenes.length+' 場'],['rewrite','✍️ 改寫中心','逐段對照'],['languages','🌍 多語輸出','一片多語'],['character','👤 角色設計','規格先確認'],['consistency','🛡 一致性守門','預防偵測重拍'],['comfy','🧩 ComfyUI','連自己部機'],['assets','🧩 資產庫',allAssets().length+' 個資產'],
   ['board','🎬 分鏡',p.scenes.length+' 鏡 · '+C.totalSeconds(p.scenes)+'s'],
   ['frames','🖼 關鍵幀',p.scenes.filter(s=>s.frame).length+'/'+p.scenes.length+' 已生成'],
   ['animate','▶ 動畫樣片','免費預覽'],['voice','🔊 聲音字幕',p.voiceLang],['export','⬇ 輸出',p.output]];
@@ -909,7 +2367,7 @@ function tabFlow(el){ const p=project;
 /* ---------- Key centre ---------- */
 function renderKeys(){ const el=$('#view-keys'); const keys=loadKeys();
 
- el.innerHTML=`<div class="card"><h2>${t('keysTitle')}</h2><p class="muted">${t('keysNote')}</p>
+ el.innerHTML=`<div class="card"><h2>${t('keysTitle')}</h2>${specialGuideHtml('free-key')}${specialGuideHtml('local-agent')}<p class="muted">${t('keysNote')}</p>
  <div class="why"><strong>${t('keyWhat')}</strong><br>${t('keyWhatBody')}</div>
  <div class="why">推薦次序：<strong>1 本地 Agent（私隱優先）</strong>——完全本機唔上傳、唔使 Key、唔使綁卡、免費，計入槽位可做編劇／生圖／審核／轉寫，逐任務路由可揀本地
  → <strong>2 免費雲端 Key</strong>（Groq／Cloudflare Workers AI／OpenRouter 免費層，唔綁卡優先，額度以官網為準）
@@ -939,6 +2397,7 @@ function renderKeys(){ const el=$('#view-keys'); const keys=loadKeys();
  <details><summary>本機用量紀錄（最近 50 次）</summary><div class="timeline">
  ${store.get('usageLog',[]).slice(0,50).map(e=>`<div>${esc(e.at.slice(0,16).replace('T',' '))} · ${esc(e.provider||'')} · ${esc(e.task||'')}${e.shot?' · 鏡 '+e.shot:''} · ${e.ok?'成功':'失敗'} · 估算 ${Number(e.estCost||0).toFixed(2)}</div>`).join('')||'<p class="muted small">未有紀錄</p>'}
  </div><button class="btn small danger" id="usageClear">清除用量紀錄</button></details></div></div>`;
+ bindSpecialGuides();
  keys.forEach((k,i)=>bindKeySlot(i));
  const addB=$('#addSlot'); if(addB)addB.onclick=()=>{store.set('keySlots',Math.min(10,loadKeys().length+1));renderKeys();};
  const bs=$('#budgetSave'); if(bs)bs.onclick=()=>{ensureProject();
@@ -1067,6 +2526,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    navigator.serviceWorker.register('sw.js').catch(()=>{}); }
  const q=new URLSearchParams(location.search);
  if(q.get('sample')==='1'){project=sampleProject();saveProject();}
+ if(q.get('sample')==='series'){project=sampleSeriesProject();saveProject();studioTab='series';}
  if(q.get('tab'))studioTab=q.get('tab');
  if(q.get('view'))view=q.get('view');
  ['home','wizard','studio','keys','help'].forEach(x=>{$('#view-'+x).hidden=x!==view;});

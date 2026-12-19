@@ -14,6 +14,16 @@ One-question-at-a-time wizard → editable production-plan confirmation; asset l
 Open `index.html` directly. Tests: `node tests/run-tests.js`.
 
 ## Honest limits
-External video platforms are supported via per-shot handoff packs, not claimed as connected APIs; on-device keyframes are illustration-style, not photo-grade AI images; prices/quotas per provider websites. See `docs/PRODUCT_COMPARISON.md`. Version v1.0.0 (2026-12-19)
+External video platforms are supported via per-shot handoff packs, not claimed as connected APIs; on-device keyframes are illustration-style, not photo-grade AI images; prices/quotas per provider websites. See `docs/PRODUCT_COMPARISON.md`.
 
-Privacy / terms / content safety: see `docs/PRIVACY.md` and `docs/TERMS.md`. Planned URL: https://matthewksc1219.github.io/anistage-studio/ (verify after deployment). Version v1.1.0 (2026-12-19)
+Privacy / terms / content safety: see `docs/PRIVACY.md` and `docs/TERMS.md`. Planned URL: https://matthewksc1219.github.io/anistage-studio/ (verify after deployment).
+
+- **Multi-episode series / novel adaptation (v1.2.0)**: single vs series choice; paste or import a novel (.txt/.md) with on-device chapter detection, split by chapter or evenly by duration (never mid-sentence), manual merge/split/reorder; Series Bible, episode plan, per-episode script skeleton or adaptation with your own Key / local agent, continuity checks, batch exports. Only adapt work you have rights to use — see `docs/SERIES_MODE.md`.
+- **Script Rewrite Centre (v1.2.0)**: 21 modes, locks for plot/characters/foreshadowing/verbatim lines, segment-by-segment diff with accept/reject/redo, version backup & restore, on-device rule rewriting plus AI rewriting with your own Key/local agent, duration/shot re-estimation. Only rewrite work you have rights to use.
+- **Multi-language + storyboard/character design + consistency guard (v1.2.0)**: yue-HK/zh-CN/zh-TW/en versions with language QC; storyboard views, color script, rhythm chart, continuity rules; character spec, turnaround/expression packs, silhouette check; frozen style bible injection, identity anchors, golden references, drift QC retake queue. See `docs/SERIES_MODE.md`.
+
+Version v1.2.0 (2026-12-19)
+- **ComfyUI easy mode + open-source resource centre (v1.2.0)**: describe what you want and the system picks the workflow, fills parameters and sizes to your VRAM; preset recipe cards, one-click health check, inspectable installer scripts, plain-language error fixes, free cloud-Key fallback without a GPU; resources listed with use/licence/VRAM/difficulty, connecting your own installation without bundling code. See `docs/GITHUB_RESOURCES.md`.
+- **Step-by-step guide + episode-count question (v1.2.0)**: nine-step wizard with progress map, special guides, novice missions, resumable guidance; series mode actively asks how many episodes with estimate cards and reasoned suggestions, resizable anytime.
+- **Platform sizing (v1.2.0)**: pick posting platforms (multi-select) to auto-set size/safe areas/subtitles/cover/duration with multi-size versions and storyboard safe-area overlays; 52 stackable camera presets, slot input, template remake, cost on the generate button.
+- **Novice-first (core principle)**: a complete beginner is the default user — zero jargon in simple mode, choose-for-me recommendations, 60-second three-tap demo, plain-language help and errors, recycle bin, 32 camera presets, film-body looks and character identity cards.
