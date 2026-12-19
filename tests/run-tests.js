@@ -83,7 +83,7 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 1.5.0',C.VERSION==='1.5.0'&&ver.version==='1.5.0');
+ok('version is 1.6.0',C.VERSION==='1.6.0'&&ver.version==='1.6.0');
 ok('ad visible adult free',C.adVisible({audience:'adult'})===true);
 ok('ad visible teen (non-personalised note in UI)',C.adVisible({audience:'teen'})===true);
 ['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
@@ -537,6 +537,15 @@ ok('product ad disclosure',C.productAdPlan('水壺','輕',99).disclosure.include
 ok('share roundtrip no key',(()=>{const code=C.shareEncode({title:'測試',apiKey:'sk-secret123456'});const r=C.shareDecode(code);return r.ok&&r.project.title==='測試'&&!JSON.stringify(r.project).includes('sk-secret');})());
 ok('share warning',C.SHARE_WARNING.includes('連結即權限')&&C.SHARE_WARNING.includes('唔係即時協作'));
 ok('v15 ui wired',allJs.includes('tabEdit')&&allJs.includes('時間軸剪輯')&&allJs.includes('封面 A/B'));
+
+
+/* v1.6.0 */
+ok('chroma key',C.chromaKeyPixel(0,255,0,[0,255,0],90)===0&&C.chromaKeyPixel(255,0,0,[0,255,0],90)===255);
+ok('doodle plan',C.doodlePlan('spin').zh.includes('轉圈'));
+ok('upscale honest',C.upscalePlan('upscale').local.includes('唔扮')&&C.upscalePlan('interpolate').comfy.includes('RIFE'));
+ok('batch queue',(()=>{let q=C.batchQueueReducer([],{type:'add',title:'a'});q=C.batchQueueReducer(q,{type:'progress',id:q[0].id,progress:100});return q[0].status==='完成';})());
+ok('publish reminder local',C.publishReminder('YouTube','2026-12-20T20:00','片').plain.includes('唔會自動上載')&&C.dueReminders([{when:'2020-01-01T00:00'}],'2026-01-01T00:00:00Z').length===1);
+ok('v16 ui wired',allJs.includes('tabFx')&&allJs.includes('手繪塗鴉')&&allJs.includes('綠幕去背'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

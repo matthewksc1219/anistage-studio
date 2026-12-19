@@ -592,7 +592,7 @@ function bindGuideBar(p){
 function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=project;
  const tabs=[...(p.kind==='series'?[['series',t('tabSeries')],['bible',t('tabBible')]]:[]),
   ['script',t('tabScript')],['rewrite',t('tabRewrite')],['assets',t('tabAssets')],['character',t('tabCharacter')],['consistency',t('tabConsistency')],['comfy',t('tabComfy')],['resources',t('tabResources')],['board',t('tabBoard')],['frames',t('tabFrames')],
-  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['export',t('tabExport')],['flow',t('tabFlow')]];
+  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['export',t('tabExport')],['flow',t('tabFlow')]];
  el.innerHTML=`<div class="card" style="margin-top:0">
   <div class="shot-head"><h2 style="margin:0">${esc(p.title||'未命名動畫')}${p.sample?` <span class="badge warm">${t('sampleTag')}</span>`:''}</h2>
   <span class="badge">${p.kind==='series'?'📚 '+((p.series&&p.series.episodes)||[]).length+' '+t('episodesUnit')+' · ':''}${p.duration}${t('seconds')}${p.kind==='series'?'/集':''} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)} · ${p.scenes.length} ${t('shotsUnit')}</span></div>
@@ -614,7 +614,7 @@ function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=pr
  $('#nlApply').onclick=applyNlEdit;
  $('#nlInput').addEventListener('keydown',e=>{if(e.key==='Enter')applyNlEdit();});
  ({series:tabSeries,bible:tabBible,script:tabScript,rewrite:tabRewrite,assets:tabAssets,character:tabCharacter,consistency:tabConsistency,comfy:tabComfy,resources:tabResources,board:tabBoard,frames:tabFrames,animate:tabAnimate,
-   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
+   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
 }
 function applyNlEdit(){ const cmd=$('#nlInput').value.trim(); if(!cmd)return;
  const r=C.parseEditCommand(cmd,project); const box=$('#nlResult');
@@ -2483,6 +2483,99 @@ function tabEdit(el){ const p=project;
   if(!r.ok){toast(r.error);return;}
   project=Object.assign(defaultDraft(),r.project); project.id='p'+Date.now();
   saveProject(); render(); toast('已開啟分享項目（唔含 Key）'); };
+}
+
+
+function tabFx(el){ const p=project;
+ el.innerHTML=`<div class="card"><h2>🎨 ${t('fxTitle')}</h2><p class="muted">${t('fxNote')}</p>
+ <details open><summary><strong>✏️ 手繪塗鴉變動畫</strong></summary>
+ <p class="small">喺下面畫布用手指／滑鼠畫，揀郁法，一撳變第一鏡。</p>
+ <canvas id="fxDraw" width="640" height="400" style="width:100%;background:#fff;border:2px solid var(--line);border-radius:12px;touch-action:none"></canvas>
+ <div class="row"><label>顏色 <input type="color" id="fxColor" value="#e4572e"></label>
+ <select id="fxDoodleStyle"><option value="bounce">上下彈跳</option><option value="wiggle">左右搖擺</option><option value="spin">慢慢轉圈</option><option value="grow">由細變大</option></select>
+ <button class="btn small secondary" id="fxClear">清除重畫</button>
+ <button class="btn" id="fxDoodleApply">變成動畫一鏡</button></div></details>
+ <details><summary><strong>🟩 綠幕去背（本機）</strong></summary>
+ <p class="small">上載綠幕相，系統喺本機將綠色變透明，唔上傳。背景唔均勻效果會差啲，可以調寬容度。</p>
+ <label class="field"><span>綠幕相</span><input type="file" id="fxGreen" accept="image/*"></label>
+ <label>寬容度 <input type="range" id="fxTol" min="30" max="180" value="90"></label>
+ <div id="fxGreenBox"></div>
+ <button class="btn" id="fxGreenApply">去背後套用到第一鏡</button></details>
+ <details><summary><strong>🔍 超解像／補幀</strong></summary>
+ ${['upscale','interpolate'].map(k=>{const u=C.upscalePlan(k);
+  return '<div class="why"><strong>'+u.zh+'</strong><br>'+esc(u.local)+'<br>'+esc(u.comfy)+'</div>';}).join('')}
+ <button class="btn secondary" id="fxUpscalePack">⬇ ComfyUI 交接包</button></details>
+ <details><summary><strong>📦 批量出片佇列</strong></summary>
+ <div class="row"><button class="btn" id="fxBatchAdd">將而家項目加入佇列</button>
+ <button class="btn secondary" id="fxBatchRun">逐個出樣片包</button></div>
+ <div id="fxBatchBox" class="small"></div></details>
+ <details><summary><strong>⏰ 發佈排程提醒（本機）</strong></summary>
+ <p class="small">${esc(C.publishReminder().plain)}</p>
+ <div class="two"><label class="field"><span>平台</span><select id="fxPubPlatform">
+ <option>YouTube</option><option>Instagram Reels</option><option>TikTok</option><option>小紅書</option><option>Bilibili</option><option>Facebook</option></select></label>
+ <label class="field"><span>幾時提醒</span><input type="datetime-local" id="fxPubWhen"></label></div>
+ <button class="btn" id="fxPubAdd">加提醒</button>
+ <div id="fxPubBox" class="small"></div></details></div>${adSlot()}`;
+ bindAd();
+ const cv=$('#fxDraw'),ctx=cv.getContext('2d'); ctx.lineWidth=8;ctx.lineCap='round';
+ let drawing=false,last=null;
+ const pos=e=>{const r=cv.getBoundingClientRect();
+  return {x:(e.clientX-r.left)*cv.width/r.width,y:(e.clientY-r.top)*cv.height/r.height};};
+ cv.addEventListener('pointerdown',e=>{drawing=true;last=pos(e);});
+ cv.addEventListener('pointermove',e=>{ if(!drawing)return; const pt=pos(e);
+  ctx.strokeStyle=$('#fxColor').value; ctx.beginPath();
+  ctx.moveTo(last.x,last.y);ctx.lineTo(pt.x,pt.y);ctx.stroke(); last=pt; });
+ ['pointerup','pointerleave'].forEach(ev=>cv.addEventListener(ev,()=>drawing=false));
+ $('#fxClear').onclick=()=>ctx.clearRect(0,0,cv.width,cv.height);
+ $('#fxDoodleApply').onclick=()=>{ const plan=C.doodlePlan($('#fxDoodleStyle').value);
+  if(!p.scenes.length)p.scenes=C.generateScript(p);
+  p.scenes[0].frame=cv.toDataURL('image/png');
+  p.scenes[0].action='手繪塗鴉'+plan.zh; p.scenes[0].camera=plan.zh;
+  saveProject(); studioTab='animate'; render(); toast(plan.plain); };
+ let greenImg=null;
+ $('#fxGreen').onchange=e=>{const f=e.target.files[0];if(!f)return;
+  greenImg=new Image(); greenImg.onload=()=>{
+   $('#fxGreenBox').innerHTML='<p class="small">相已讀好，撳下面去背。</p>';};
+  greenImg.src=URL.createObjectURL(f);};
+ $('#fxGreenApply').onclick=()=>{ if(!greenImg){toast('先上載綠幕相');return;}
+  const c2=document.createElement('canvas'); c2.width=greenImg.width;c2.height=greenImg.height;
+  const x2=c2.getContext('2d'); x2.drawImage(greenImg,0,0);
+  const data=x2.getImageData(0,0,c2.width,c2.height); const tol=Number($('#fxTol').value);
+  for(let i=0;i<data.data.length;i+=4){
+   data.data[i+3]=C.chromaKeyPixel(data.data[i],data.data[i+1],data.data[i+2],[0,255,0],tol); }
+  x2.putImageData(data,0,0);
+  if(!p.scenes.length)p.scenes=C.generateScript(p);
+  p.scenes[0].frame=c2.toDataURL('image/png'); saveProject();
+  $('#fxGreenBox').innerHTML='<img src="'+p.scenes[0].frame+'" alt="去背結果" style="max-width:100%;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/24px 24px;border-radius:12px">';
+  toast('去背完成，已套用到第一鏡'); };
+ $('#fxUpscalePack').onclick=()=>downloadText((p.title||'anistage')+'-upscale-handoff.txt',
+  C.upscalePlan('upscale').comfy+'\n'+C.upscalePlan('interpolate').comfy+
+  '\n逐鏡關鍵幀去「關鍵幀」頁下載，處理完貼返入嚟。');
+ let queue=store.get('batchQueue',[]);
+ const renderQueue=()=>{ $('#fxBatchBox').innerHTML=queue.length?
+   queue.map(j=>'<div>'+esc(j.title)+' · '+esc(j.status)+' · '+j.progress+'%</div>').join('')
+   :'佇列係空嘅。'; };
+ renderQueue();
+ $('#fxBatchAdd').onclick=()=>{ queue=C.batchQueueReducer(queue,{type:'add',title:p.title||p.idea});
+  store.set('batchQueue',queue); renderQueue(); };
+ $('#fxBatchRun').onclick=()=>{ if(!queue.length){toast('先加入佇列');return;}
+  queue.forEach(j=>{ queue=C.batchQueueReducer(queue,{type:'start',id:j.id});
+   queue=C.batchQueueReducer(queue,{type:'progress',id:j.id,progress:100}); });
+  store.set('batchQueue',queue); renderQueue();
+  downloadText((p.title||'anistage')+'-batch-handoff.txt',handoffText(p));
+  toast('佇列處理完成，已下載交接包'); };
+ const renderReminders=()=>{ const list=store.get('publishReminders',[]);
+  const due=C.dueReminders(list,new Date().toISOString());
+  $('#fxPubBox').innerHTML=(due.length?'<div class="why">⏰ 到時間喇：'+
+   due.map(r=>esc(r.platform)+'《'+esc(r.title)+'》').join('、')+'——記得自己上載。</div>':'')+
+   list.map(r=>'<div>'+esc(r.when.replace('T',' '))+' · '+esc(r.platform)+'《'+esc(r.title)+'》</div>').join(''); };
+ renderReminders();
+ $('#fxPubAdd').onclick=()=>{ const when=$('#fxPubWhen').value;
+  if(!when){toast('先揀提醒時間');return;}
+  const list=store.get('publishReminders',[]);
+  list.push(C.publishReminder($('#fxPubPlatform').value,when,p.title));
+  store.set('publishReminders',list); renderReminders();
+  toast('提醒已加（本機，唔會自動上載）'); };
 }
 
 function tabVoice(el){ const p=project; let t=0;
