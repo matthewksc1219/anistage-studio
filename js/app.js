@@ -592,7 +592,7 @@ function bindGuideBar(p){
 function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=project;
  const tabs=[...(p.kind==='series'?[['series',t('tabSeries')],['bible',t('tabBible')]]:[]),
   ['script',t('tabScript')],['rewrite',t('tabRewrite')],['assets',t('tabAssets')],['character',t('tabCharacter')],['consistency',t('tabConsistency')],['comfy',t('tabComfy')],['resources',t('tabResources')],['board',t('tabBoard')],['frames',t('tabFrames')],
-  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['more',t('tabMore')],['audio2',t('tabAudio2')],['export',t('tabExport')],['flow',t('tabFlow')]];
+  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['more',t('tabMore')],['audio2',t('tabAudio2')],['publish2',t('tabPublish2')],['export',t('tabExport')],['flow',t('tabFlow')]];
  el.innerHTML=`<div class="card" style="margin-top:0">
   <div class="shot-head"><h2 style="margin:0">${esc(p.title||'未命名動畫')}${p.sample?` <span class="badge warm">${t('sampleTag')}</span>`:''}</h2>
   <span class="badge">${p.kind==='series'?'📚 '+((p.series&&p.series.episodes)||[]).length+' '+t('episodesUnit')+' · ':''}${p.duration}${t('seconds')}${p.kind==='series'?'/集':''} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)} · ${p.scenes.length} ${t('shotsUnit')}</span></div>
@@ -614,7 +614,7 @@ function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=pr
  $('#nlApply').onclick=applyNlEdit;
  $('#nlInput').addEventListener('keydown',e=>{if(e.key==='Enter')applyNlEdit();});
  ({series:tabSeries,bible:tabBible,script:tabScript,rewrite:tabRewrite,assets:tabAssets,character:tabCharacter,consistency:tabConsistency,comfy:tabComfy,resources:tabResources,board:tabBoard,frames:tabFrames,animate:tabAnimate,
-   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,more:tabMore,audio2:tabAudio2,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
+   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,more:tabMore,audio2:tabAudio2,publish2:tabPublish2,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
 }
 function applyNlEdit(){ const cmd=$('#nlInput').value.trim(); if(!cmd)return;
  const r=C.parseEditCommand(cmd,project); const box=$('#nlResult');
@@ -2701,6 +2701,53 @@ function tabAudio2(el){ const p=project;
    const r=C.templateUnpack(obj); if(!r.ok){toast(r.error);return;}
    project=Object.assign(defaultDraft(),r.project); project.id='p'+Date.now();
    saveProject(); render(); toast('範本已匯入'); });};
+}
+
+
+function tabPublish2(el){ const p=project;
+ el.innerHTML=`<div class="card"><h2>🚀 ${t('publish2Title')}</h2><p class="muted">${t('publish2Note')}</p>
+ <details open><summary><strong>📺 系列追更包</strong></summary>
+ <div class="why">${C.seriesFollowPack(p).checklist.map(esc).join('<br>')}</div>
+ <button class="btn secondary" id="puFollowDl">⬇ 追更清單</button></details>
+ <details><summary><strong>🛡 內容安全檢查（本機）</strong></summary>
+ <button class="btn" id="puSafety">檢查而家劇本</button>
+ <div id="puSafetyBox" class="small"></div></details>
+ <details><summary><strong>📊 數據圖表／地圖／歷史時間線動畫</strong></summary>
+ <label class="field"><span>類型</span><select id="puDataKind">
+ <option value="bar">柱形圖</option><option value="map">地圖標記</option><option value="timeline">歷史時間線</option></select></label>
+ <label class="field"><span>數據（一行一項：名稱,數字）</span>
+ <textarea id="puData" placeholder="2024,120&#10;2025,180&#10;2026,260"></textarea></label>
+ <button class="btn" id="puDataGo">變數據動畫分鏡</button>
+ <p class="small muted">${esc(C.dataChartPlan([]).plain)}</p></details>
+ <details><summary><strong>🎤 虛擬主播模式</strong></summary>
+ <p class="small">${esc(C.virtualPresenterPlan('').identity)}</p>
+ <label class="field"><span>主播名</span><input type="text" id="puHostName" placeholder="例如：小主播"></label>
+ <label class="field"><span>講稿（一行一句）</span><textarea id="puHostScript" placeholder="大家好，今日講一個故事"></textarea></label>
+ <button class="btn" id="puHostGo">出主播分鏡</button></details>
+ <details><summary><strong>☁️ 自己雲端備份引導</strong></summary>
+ <ol class="small">${C.CLOUD_BACKUP_STEPS.map(s=>'<li>'+esc(s)+'</li>').join('')}</ol>
+ <button class="btn" id="puBackup">⬇ 匯出備份 JSON（唔含 Key）</button></details></div>${adSlot()}`;
+ bindAd();
+ $('#puFollowDl').onclick=()=>{const f=C.seriesFollowPack(p);
+  downloadText((p.title||'anistage')+'-follow-pack.txt',
+   f.title+' 追更包\n'+f.checklist.join('\n')+'\n\n'+
+   f.schedule.map(s=>'第 '+s.episode+' 集 '+s.title+'（'+s.status+'）').join('\n'));};
+ $('#puSafety').onclick=()=>{ const text=p.scenes.map(s=>s.action+' '+s.dialogue).join(' ')+' '+p.idea;
+  const r=C.contentSafetyCheck(text,p.audience);
+  $('#puSafetyBox').innerHTML='<div class="why">'+(r.ok?'✅ ':'⚠️ ')+esc(r.plain)+
+   (r.hits.length?'<br>'+r.hits.map(esc).join('<br>'):'')+'</div>'; };
+ $('#puDataGo').onclick=()=>{ const rows=$('#puData').value.split('\n')
+   .map(x=>x.trim()).filter(Boolean).map(line=>{const parts=line.split(/[,，]/);
+    return {label:parts[0],value:Number(parts[1])||0};});
+  const plan=C.dataChartPlan(rows,$('#puDataKind').value);
+  if(!plan.scenes.length){toast('先填數據');return;}
+  p.scenes=plan.scenes; saveProject(); studioTab='animate'; render(); toast(plan.plain); };
+ $('#puHostGo').onclick=()=>{ const plan=C.virtualPresenterPlan($('#puHostName').value,$('#puHostScript').value);
+  if(!plan.scenes.length){toast('先寫講稿');return;}
+  p.title=plan.name+'主播片'; p.scenes=plan.scenes;
+  saveProject(); studioTab='animate'; render(); toast(plan.identity); };
+ $('#puBackup').onclick=()=>downloadText((p.title||'anistage')+'-backup.json',
+  JSON.stringify(C.stripSecrets(p),null,2),'application/json');
 }
 
 function tabVoice(el){ const p=project; let t=0;

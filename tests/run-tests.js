@@ -83,7 +83,7 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 1.8.0',C.VERSION==='1.8.0'&&ver.version==='1.8.0');
+ok('version is 1.9.0',C.VERSION==='1.9.0'&&ver.version==='1.9.0');
 ok('ad visible adult free',C.adVisible({audience:'adult'})===true);
 ok('ad visible teen (non-personalised note in UI)',C.adVisible({audience:'teen'})===true);
 ['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
@@ -565,6 +565,15 @@ ok('audio description',C.audioDescription([{index:1,action:'小鴨游水',dialog
 ok('title tags',C.titleTagHelper('兒童繪本故事','youtube').tags.includes('#兒童故事'));
 ok('template pack no key',(()=>{const t=C.templatePack({title:'x',apiKey:'sk-secret123456',scenes:[{frame:'data'}]});const r=C.templateUnpack(t);return r.ok&&!JSON.stringify(t).includes('sk-secret')&&!JSON.stringify(t).includes('data');})());
 ok('v18 ui wired',allJs.includes('tabAudio2')&&allJs.includes('口述影像')&&allJs.includes('範本庫'));
+
+
+/* v1.9.0 */
+ok('follow pack',C.seriesFollowPack({title:'x',series:{episodes:[{title:'a',status:'done'}]}}).checklist.length>=4);
+ok('safety check',!C.contentSafetyCheck('保證回報穩賺','adult').ok&&C.contentSafetyCheck('小鴨游水','kids').ok);
+ok('data chart',C.dataChartPlan([{label:'2025',value:10},{label:'2026',value:20}],'bar').data[1].pct===100);
+ok('virtual presenter',C.virtualPresenterPlan('小主播','大家好\n今日講故事').scenes.length===2);
+ok('cloud backup steps',C.CLOUD_BACKUP_STEPS.join('').includes('唔含 Key'));
+ok('v19 ui wired',allJs.includes('tabPublish2')&&allJs.includes('內容安全檢查')&&allJs.includes('虛擬主播'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);
