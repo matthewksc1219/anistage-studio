@@ -83,7 +83,7 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 1.7.0',C.VERSION==='1.7.0'&&ver.version==='1.7.0');
+ok('version is 1.8.0',C.VERSION==='1.8.0'&&ver.version==='1.8.0');
 ok('ad visible adult free',C.adVisible({audience:'adult'})===true);
 ok('ad visible teen (non-personalised note in UI)',C.adVisible({audience:'teen'})===true);
 ['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
@@ -556,6 +556,15 @@ ok('branch graph',C.branchGraph([{id:'n1',choices:[{label:'去',to:'n2'}]},{id:'
 ok('interactive html',C.interactiveHtml('測試',C.branchGraph([{id:'n1',title:'開始',text:'hi',choices:[]}])).includes('結局'));
 ok('memory album',C.memoryAlbumPlan(10,'生日').totalSeconds===40);
 ok('v17 ui wired',allJs.includes('tabMore')&&allJs.includes('聖經故事模式')&&allJs.includes('互動分支'));
+
+
+/* v1.8.0 */
+ok('sfx library',C.SFX_LIBRARY.length>=6&&C.SFX_SOURCES.every(s=>s.url.startsWith('https://')));
+ok('voice roles',C.voiceRoles([{index:1,dialogue:'小晴：你好'},{index:2,dialogue:'旁白句'}]).length===2);
+ok('audio description',C.audioDescription([{index:1,action:'小鴨游水',dialogue:'加油'}])[0].text.includes('畫面'));
+ok('title tags',C.titleTagHelper('兒童繪本故事','youtube').tags.includes('#兒童故事'));
+ok('template pack no key',(()=>{const t=C.templatePack({title:'x',apiKey:'sk-secret123456',scenes:[{frame:'data'}]});const r=C.templateUnpack(t);return r.ok&&!JSON.stringify(t).includes('sk-secret')&&!JSON.stringify(t).includes('data');})());
+ok('v18 ui wired',allJs.includes('tabAudio2')&&allJs.includes('口述影像')&&allJs.includes('範本庫'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

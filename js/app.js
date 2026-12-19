@@ -592,7 +592,7 @@ function bindGuideBar(p){
 function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=project;
  const tabs=[...(p.kind==='series'?[['series',t('tabSeries')],['bible',t('tabBible')]]:[]),
   ['script',t('tabScript')],['rewrite',t('tabRewrite')],['assets',t('tabAssets')],['character',t('tabCharacter')],['consistency',t('tabConsistency')],['comfy',t('tabComfy')],['resources',t('tabResources')],['board',t('tabBoard')],['frames',t('tabFrames')],
-  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['more',t('tabMore')],['export',t('tabExport')],['flow',t('tabFlow')]];
+  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['more',t('tabMore')],['audio2',t('tabAudio2')],['export',t('tabExport')],['flow',t('tabFlow')]];
  el.innerHTML=`<div class="card" style="margin-top:0">
   <div class="shot-head"><h2 style="margin:0">${esc(p.title||'未命名動畫')}${p.sample?` <span class="badge warm">${t('sampleTag')}</span>`:''}</h2>
   <span class="badge">${p.kind==='series'?'📚 '+((p.series&&p.series.episodes)||[]).length+' '+t('episodesUnit')+' · ':''}${p.duration}${t('seconds')}${p.kind==='series'?'/集':''} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)} · ${p.scenes.length} ${t('shotsUnit')}</span></div>
@@ -614,7 +614,7 @@ function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=pr
  $('#nlApply').onclick=applyNlEdit;
  $('#nlInput').addEventListener('keydown',e=>{if(e.key==='Enter')applyNlEdit();});
  ({series:tabSeries,bible:tabBible,script:tabScript,rewrite:tabRewrite,assets:tabAssets,character:tabCharacter,consistency:tabConsistency,comfy:tabComfy,resources:tabResources,board:tabBoard,frames:tabFrames,animate:tabAnimate,
-   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,more:tabMore,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
+   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,more:tabMore,audio2:tabAudio2,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
 }
 function applyNlEdit(){ const cmd=$('#nlInput').value.trim(); if(!cmd)return;
  const r=C.parseEditCommand(cmd,project); const box=$('#nlResult');
@@ -2646,6 +2646,61 @@ n3|朋友鼓勵佢|再試一次&gt;n2</textarea></label>
     p.scenes[i].frame=cv.toDataURL('image/png');
     if(++done===files.length){saveProject();studioTab='animate';render();toast(plan.plain);} };
    img.src=URL.createObjectURL(f); }); };
+}
+
+
+function tabAudio2(el){ const p=project;
+ el.innerHTML=`<div class="card"><h2>🔊 ${t('audio2Title')}</h2><p class="muted">${t('audio2Note')}</p>
+ <details open><summary><strong>🎵 音效庫（本機合成＋免費來源）</strong></summary>
+ <div class="row">${C.SFX_LIBRARY.map(s=>'<button class="btn small secondary" data-sfx="'+s.id+'">▶ '+s.zh+'</button>').join('')}</div>
+ <p class="small">上面音效係本機即時合成，免費唔使授權。更多音效去免費庫逐個睇授權：
+ ${C.SFX_SOURCES.map(s=>'<a href="'+s.url+'" target="_blank" rel="noopener">'+esc(s.name)+'</a>（'+esc(s.note)+'）').join(' · ')}</p></details>
+ <details><summary><strong>🎙 多人配音分工（檔案收集）</strong></summary>
+ <p class="small">按角色分工，每人錄自己嗰份音檔傳返嚟。冇後端，唔扮即時協作。</p>
+ ${C.voiceRoles(p.scenes).map(r=>'<div class="why"><strong>'+esc(r.role)+'</strong>（'+r.lines.length+' 句）'+
+  r.lines.map(l=>'<br>鏡 '+l.index+'：'+esc(l.line)).join('')+
+  '<br><label class="btn small secondary" style="cursor:pointer">上載 '+esc(r.role)+' 錄音<input type="file" accept="audio/*" class="sr" data-voicefile="'+esc(r.role)+'"></label> <span class="small" data-voicestat="'+esc(r.role)+'"></span></div>').join('')||'<p>未有對白。</p>'}
+ <button class="btn secondary" id="auVoicePack">⬇ 配音分工清單</button></details>
+ <details><summary><strong>👁 口述影像版</strong></summary>
+ <p class="small">俾視障朋友聽畫面發生咩事。</p>
+ <div class="row"><button class="btn" id="auDescPlay">🔊 朗讀口述影像</button>
+ <button class="btn secondary" id="auDescDl">⬇ 口述影像文字</button></div>
+ ${C.audioDescription(p.scenes).map(d=>'<div class="small">鏡 '+d.index+'：'+esc(d.text)+'</div>').join('')}</details>
+ <details><summary><strong>🏷 標題標籤助手</strong></summary>
+ <div id="auTags">${(()=>{const h=C.titleTagHelper(p.idea||p.title,'youtube');
+  return h.titles.map(x=>'<div class="why">'+esc(x)+'</div>').join('')+
+  '<p class="small">'+esc(h.tags.join(' '))+'<br>'+esc(h.plain)+'</p>';})()}</div>
+ <button class="btn secondary" id="auTagsDl">⬇ 標題標籤文案</button></details>
+ <details><summary><strong>📦 範本庫（檔案分享）</strong></summary>
+ <div class="row"><button class="btn" id="auTplExport">⬇ 匯出做範本檔案</button>
+ <label class="btn secondary" style="cursor:pointer">匯入範本檔案<input type="file" id="auTplImport" accept="application/json" class="sr"></label></div>
+ <p class="small muted">範本唔含 Key 同音樂，傳俾朋友匯入就用到你嘅分鏡同設定。</p></details></div>${adSlot()}`;
+ bindAd();
+ $$('[data-sfx]').forEach(b=>b.onclick=()=>{ const s=C.SFX_LIBRARY.find(x=>x.id===b.dataset.sfx);
+  try{ const ac=new (window.AudioContext||window.webkitAudioContext)();
+   const o=ac.createOscillator(),g=ac.createGain(); o.type=s.type;o.frequency.value=s.freq;
+   g.gain.setValueAtTime(.25,ac.currentTime);
+   g.gain.exponentialRampToValueAtTime(.01,ac.currentTime+s.dur);
+   o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+s.dur);
+  }catch(e){toast('呢個瀏覽器播唔到音效');} });
+ $$('[data-voicefile]').forEach(inp=>inp.onchange=()=>{ const f=inp.files[0]; if(!f)return;
+  const stat=document.querySelector('[data-voicestat="'+inp.dataset.voicefile+'"]');
+  if(stat)stat.innerHTML='✅ 已收到 '+esc(f.name)+' <audio controls src="'+URL.createObjectURL(f)+'"></audio>'; });
+ $('#auVoicePack').onclick=()=>downloadText((p.title||'anistage')+'-voice-roles.txt',
+  C.voiceRoles(p.scenes).map(r=>r.role+'：\n'+r.lines.map(l=>'鏡 '+l.index+' '+l.line).join('\n')).join('\n\n'));
+ $('#auDescPlay').onclick=()=>readAloud(C.audioDescription(p.scenes).map(d=>d.text).join(' '));
+ $('#auDescDl').onclick=()=>downloadText((p.title||'anistage')+'-audio-description.txt',
+  C.audioDescription(p.scenes).map(d=>'鏡 '+d.index+'：'+d.text).join('\n'));
+ $('#auTagsDl').onclick=()=>{const h=C.titleTagHelper(p.idea||p.title,'youtube');
+  downloadText((p.title||'anistage')+'-title-tags.txt',
+   h.titles.join('\n')+'\n\n'+h.description);};
+ $('#auTplExport').onclick=()=>downloadText((p.title||'anistage')+'-template.json',
+  JSON.stringify(C.templatePack(p),null,2),'application/json');
+ $('#auTplImport').onchange=e=>{const f=e.target.files[0];if(!f)return;
+  f.text().then(txt=>{ let obj; try{obj=JSON.parse(txt);}catch(err){toast('檔案格式唔啱');return;}
+   const r=C.templateUnpack(obj); if(!r.ok){toast(r.error);return;}
+   project=Object.assign(defaultDraft(),r.project); project.id='p'+Date.now();
+   saveProject(); render(); toast('範本已匯入'); });};
 }
 
 function tabVoice(el){ const p=project; let t=0;
