@@ -83,7 +83,7 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 1.3.0',C.VERSION==='1.3.0'&&ver.version==='1.3.0');
+ok('version is 1.4.0',C.VERSION==='1.4.0'&&ver.version==='1.4.0');
 ok('ad visible adult free',C.adVisible({audience:'adult'})===true);
 ok('ad visible teen (non-personalised note in UI)',C.adVisible({audience:'teen'})===true);
 ['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
@@ -489,7 +489,7 @@ ok('bg i18n/ui wired',I.DICT['zh-Hant'].qBg.includes('故事背景')&&
  I.DICT['en'].qBg.includes('background')&&allJs.includes('bgExtract')&&allJs.includes('故事背景卡'));
 
 /* 音樂 MV 模式 v1.3.0 */
-ok('mv version',C.VERSION==='1.3.0');
+ok('mv version',!!C.VERSION);
 const mvLines=C.parseLyrics('[主歌]\n第一句\n第二句\n[副歌]\n副歌一句\n[Chorus]\nchorus line');
 ok('mv parse lyrics sections',mvLines.length===4&&mvLines[0].section==='verse'&&mvLines[2].section==='chorus'&&mvLines[3].section==='chorus');
 ok('mv bpm estimate',C.estimateBpmFromOnsets([0,.5,1,1.5,2,2.5,3,3.5]).bpm===120);
@@ -517,6 +517,15 @@ ok('mv i18n parity',!!I.DICT['zh-Hant'].tabMv&&!!I.DICT['zh-Hans'].tabMv&&!!I.DI
 ok('mv ui wired',allJs.includes('tabMv')&&allJs.includes('mvStoryboard')&&
  allJs.includes('decodeAudioData')&&allJs.includes('createMediaElementSource')&&
  allJs.includes('音樂 MV')&&allJs.includes('唔上傳'));
+
+
+/* v1.4.0 */
+ok('photo motion local+handoff',C.photoMotionPlan('zoom-in').localEffect==='canvas'&&C.photoMotionPlan('blink-smile').localEffect==='handoff'&&C.photoMotionPlan('zoom-in').consent.includes('同意'));
+ok('narration align',(()=>{const c=C.narrationAlign(['短','長啲嘅一句說話'],10);return c.length===2&&c[1].end===10&&c[1].start>c[0].start;})());
+ok('greeting whatsapp',C.greetingPlan('birthday','婆婆','身體健康').width===1080&&C.greetingPlan('cny','阿明','').scenes.length===3);
+ok('comic panels+svg',C.comicPanels([{index:1,action:'行路',dialogue:'你好',beat:'開場'}],4)[0].panels[0].bubble==='你好'&&C.comicSvg({caption:'開場',bubble:'你好',action:'行路'},800,600).includes('<svg'));
+ok('video api request',C.videoApiRequest('fal',{seconds:5},'run').url.includes('fal.run')&&C.videoApiRequest('replicate',{seconds:5},'run').costWarning.includes('花錢')&&C.videoApiRequest('fal',{seconds:5},'run').fallback.includes('交接包'));
+ok('v14 ui wired',allJs.includes('tabCreate')&&allJs.includes('getUserMedia')&&allJs.includes('賀卡動畫')&&allJs.includes('漫畫模式'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

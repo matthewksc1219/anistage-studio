@@ -592,7 +592,7 @@ function bindGuideBar(p){
 function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=project;
  const tabs=[...(p.kind==='series'?[['series',t('tabSeries')],['bible',t('tabBible')]]:[]),
   ['script',t('tabScript')],['rewrite',t('tabRewrite')],['assets',t('tabAssets')],['character',t('tabCharacter')],['consistency',t('tabConsistency')],['comfy',t('tabComfy')],['resources',t('tabResources')],['board',t('tabBoard')],['frames',t('tabFrames')],
-  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['export',t('tabExport')],['flow',t('tabFlow')]];
+  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['export',t('tabExport')],['flow',t('tabFlow')]];
  el.innerHTML=`<div class="card" style="margin-top:0">
   <div class="shot-head"><h2 style="margin:0">${esc(p.title||'未命名動畫')}${p.sample?` <span class="badge warm">${t('sampleTag')}</span>`:''}</h2>
   <span class="badge">${p.kind==='series'?'📚 '+((p.series&&p.series.episodes)||[]).length+' '+t('episodesUnit')+' · ':''}${p.duration}${t('seconds')}${p.kind==='series'?'/集':''} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)} · ${p.scenes.length} ${t('shotsUnit')}</span></div>
@@ -614,7 +614,7 @@ function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=pr
  $('#nlApply').onclick=applyNlEdit;
  $('#nlInput').addEventListener('keydown',e=>{if(e.key==='Enter')applyNlEdit();});
  ({series:tabSeries,bible:tabBible,script:tabScript,rewrite:tabRewrite,assets:tabAssets,character:tabCharacter,consistency:tabConsistency,comfy:tabComfy,resources:tabResources,board:tabBoard,frames:tabFrames,animate:tabAnimate,
-   mv:tabMv,voice:tabVoice,languages:tabLanguages,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
+   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
 }
 function applyNlEdit(){ const cmd=$('#nlInput').value.trim(); if(!cmd)return;
  const r=C.parseEditCommand(cmd,project); const box=$('#nlResult');
@@ -2334,6 +2334,89 @@ function tabMv(el){ const p=project; const mv=ensureMv(p); preloadFrames(p);
   rec.start(250); $('#mvStatus').textContent='輸出中…即時播放全首歌，請唔好切走分頁';
   if(!playWithMusic(audioDest,()=>setTimeout(()=>{try{rec.stop();}catch(e){}},400))){
    try{rec.stop();}catch(e){} } };
+}
+
+
+function tabCreate(el){ const p=project; let photoUrl='';
+ el.innerHTML=`<div class="card"><h2>🪄 ${t('createTitle')}</h2><p class="muted">${t('createNote')}</p>
+ <h3>📷 相片變動畫</h3><p class="small">${esc(C.photoMotionPlan('zoom-in').consent)}</p>
+ <label class="field"><span>上載相（只喺你部裝置）</span><input type="file" id="crPhoto" accept="image/*"></label>
+ <div id="crPhotoBox"></div>
+ <label class="field"><span>想邊度郁？</span><select id="crMotion">${C.PHOTO_MOTIONS.map(m=>'<option value="'+m[0]+'">'+m[1]+'——'+m[2]+'</option>').join('')}</select></label>
+ <div class="row"><button class="btn" id="crPhotoApply">套用到第一鏡關鍵幀</button>
+ <button class="btn secondary" id="crPhotoHandoff">⬇ 圖生影片交接包</button></div>
+ <h3>🎙 自己錄旁白</h3><p class="small">安靜地方錄，手機離口約一隻手掌。錄完按字幕句長自動對齊時間，可再改。錄音只存本機。</p>
+ <div class="row"><button class="btn" id="crRec">● 開始錄音</button><button class="btn secondary" id="crRecStop" disabled>■ 停止</button></div>
+ <div id="crRecBox" class="small"></div>
+ <h3>🎂 生日節日賀卡動畫</h3>
+ <div class="two"><label class="field"><span>節日</span><select id="crFest">${C.FESTIVALS.map(f=>'<option value="'+f[0]+'">'+f[1]+'</option>').join('')}</select></label>
+ <label class="field"><span>送俾邊個（填名）</span><input type="text" id="crName" placeholder="例如：婆婆"></label></div>
+ <label class="field"><span>祝福語</span><input type="text" id="crMsg" placeholder="祝你身體健康，日日開心！"></label>
+ <button class="btn warm" id="crGreeting">🎁 一撳出賀卡動畫（WhatsApp 尺寸）</button>
+ <h3>💬 漫畫模式</h3><p class="small">將而家分鏡變漫畫格連對白泡，匯出 ZIP（SVG 格，唔使 Key）。</p>
+ <button class="btn" id="crComic">⬇ 匯出漫畫 ZIP</button>
+ <h3>🎬 影片 API 直連（自己 Key，花錢警告）</h3>
+ <div class="why">${esc(C.videoApiRequest('fal',{seconds:5},'').costWarning)}<br>${esc(C.videoApiRequest('fal',{seconds:5},'').fallback)}</div>
+ <div class="two"><label class="field"><span>供應商</span><select id="crApiProvider">${C.VIDEO_API_PROVIDERS.map(v=>'<option value="'+v.id+'">'+v.zh+'——'+v.note+'</option>').join('')}</select></label>
+ <label class="field"><span>你嘅 Key（只用呢次，唔儲存）</span><input type="password" id="crApiKey" autocomplete="off"></label></div>
+ <button class="btn" id="crApiSend">預覽後送出第一鏡生成</button>
+ <div id="crApiStatus" class="small" aria-live="polite"></div></div>${adSlot()}`;
+ bindAd();
+ $('#crPhoto').onchange=e=>{const f=e.target.files[0];if(!f)return;
+  photoUrl=URL.createObjectURL(f);
+  $('#crPhotoBox').innerHTML='<img src="'+photoUrl+'" alt="你上載嘅相" style="max-width:100%;border-radius:12px">';};
+ $('#crPhotoApply').onclick=()=>{ if(!photoUrl){toast('先上載相');return;}
+  const plan=C.photoMotionPlan($('#crMotion').value,5);
+  if(!p.scenes.length)p.scenes=C.generateScript(p);
+  const img=new Image(); img.onload=()=>{ const cv=document.createElement('canvas');
+   cv.width=960;cv.height=960*img.height/img.width;
+   cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height);
+   p.scenes[0].frame=cv.toDataURL('image/png');
+   p.scenes[0].camera=plan.zh; p.scenes[0].action+='（相片動效：'+plan.zh+'）';
+   saveProject(); toast(plan.plain); }; img.src=photoUrl; };
+ $('#crPhotoHandoff').onclick=()=>{const plan=C.photoMotionPlan($('#crMotion').value,5);
+  downloadText((p.title||'anistage')+'-photo-handoff.txt',
+   '相片變動畫交接包\n動效：'+plan.zh+'\n'+plan.plain+'\n'+plan.consent+
+   '\n本地路線：ComfyUI 圖生影片工作流；雲端：自己 Key 影片 API。');};
+ let rec=null,chunks=[];
+ $('#crRec').onclick=async()=>{ try{ const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   rec=new MediaRecorder(stream); chunks=[];
+   rec.ondataavailable=e=>chunks.push(e.data);
+   rec.onstop=()=>{ stream.getTracks().forEach(tr=>tr.stop());
+    const url=URL.createObjectURL(new Blob(chunks,{type:rec.mimeType}));
+    const lines=p.scenes.map(s=>s.dialogue||s.subtitle).filter(Boolean);
+    const cues=C.narrationAlign(lines,C.totalSeconds(p.scenes)||60);
+    $('#crRecBox').innerHTML='<audio controls src="'+url+'" style="width:100%"></audio>'+
+     cues.map(c=>'<div>'+c.start+'–'+c.end+' 秒：'+esc(c.text)+'</div>').join('')+
+     '<p>降噪提示：有風扇聲就閂窗閂扇再錄；太細聲就拎近啲。</p>'; };
+   rec.start(); $('#crRec').disabled=true; $('#crRecStop').disabled=false;
+  }catch(e){ toast('用唔到咪高峰：請喺瀏覽器允許錄音權限'); } };
+ $('#crRecStop').onclick=()=>{ if(rec)rec.stop(); $('#crRec').disabled=false; $('#crRecStop').disabled=true; };
+ $('#crGreeting').onclick=()=>{ const g=C.greetingPlan($('#crFest').value,$('#crName').value,$('#crMsg').value);
+  p.ratio=g.ratio; p.duration=11; p.title=g.zh+'賀卡';
+  p.scenes=g.scenes.map((s,i)=>({index:i+1,beat:s.beat,action:s.action,dialogue:s.subtitle,
+   subtitle:s.subtitle,seconds:s.seconds,shotSize:'中景',camera:'緩慢推近',speed:'慢',sfx:'',assetRefs:[],review:'pending'}));
+  saveProject(); studioTab='animate'; render(); toast(g.plain); };
+ $('#crComic').onclick=()=>{ const pages=C.comicPanels(p.scenes,4); const files=[];
+  pages.forEach(pg=>pg.panels.forEach((panel,i)=>files.push({
+   name:'page'+pg.page+'-panel'+(i+1)+'.svg',
+   data:new TextEncoder().encode(C.comicSvg(panel,800,600))})));
+  download((p.title||'anistage')+'-comic.zip',zipStore(files)); };
+ $('#crApiSend').onclick=()=>{ const key=$('#crApiKey').value.trim();
+  if(!key){toast('先填你自己嘅 Key（唔會儲存）');return;}
+  if(!p.scenes.length)p.scenes=C.generateScript(p);
+  const scene=p.scenes[0]; const pr=C.shotPrompt(p,scene,allAssets());
+  const req=C.videoApiRequest($('#crApiProvider').value,scene,pr.video);
+  confirmSend(req.costWarning+'\nPOST '+req.url+'\n'+JSON.stringify(req.body,null,1),async()=>{
+   $('#crApiStatus').textContent='送出中…';
+   try{ const res=await fetch(req.url,{method:'POST',
+     headers:{'Content-Type':'application/json','Authorization':(req.provider==='fal'?'Key ':'Bearer ')+key},
+     body:JSON.stringify(req.body)});
+    const txt=(await res.text()).slice(0,800);
+    $('#crApiStatus').textContent=res.ok?('✅ 已送出，供應商回覆：'+txt):
+     ('⚠️ 供應商回覆 '+res.status+'：'+txt+'。'+req.fallback);
+   }catch(e){ $('#crApiStatus').textContent='⚠️ 連唔到供應商：'+e.message+'。'+req.fallback; }
+  }); };
 }
 
 function tabVoice(el){ const p=project; let t=0;
