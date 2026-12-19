@@ -1,5 +1,5 @@
 /* AniStage Studio service worker — same-origin cache only, no tracking. */
-const CACHE='anistage-v2.0.0';
+const CACHE='anistage-v2.1.0';
 const ASSETS=['.','index.html','css/app.css','js/core.js','js/i18n.js','js/app.js',
  'manifest.webmanifest','version.json','assets/icon.svg','assets/icon-192.png','assets/icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)).then(()=>self.skipWaiting()));});

@@ -83,7 +83,7 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 2.0.0',C.VERSION==='2.0.0'&&ver.version==='2.0.0');
+ok('version is 2.1.0',C.VERSION==='2.1.0'&&ver.version==='2.1.0');
 ok('ad visible adult free',C.adVisible({audience:'adult'})===true);
 ok('ad visible teen (non-personalised note in UI)',C.adVisible({audience:'teen'})===true);
 ['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
@@ -583,6 +583,13 @@ ok('promo plan',C.promoPlan('recruit','公司','請人').disclosure.includes('�
 ok('subtitle note honest',C.SUBTITLE_TRANSLATE_NOTE.includes('唔扮即時翻譯'));
 ok('old photo honest',C.oldPhotoPlan().local.includes('唔係 AI 修復'));
 ok('v20 ui wired',allJs.includes('tabLife')&&allJs.includes('婚禮／壽宴／畢業')&&allJs.includes('舊相上色'));
+
+
+/* v2.1.0 */
+ok('highlight lite division',C.highlightPlan('呢段好重要，記住呢句。\n\n普通內容講吓。\n\n最後終於成功，好感動。',60).scenes.length>=1&&C.highlightPlan('').division.includes('精剪工坊'));
+ok('kids create zero ads',C.kidsCreatePlan().ads===false&&C.KIDS_CREATE_RULES.join('').includes('零廣告'));
+ok('pet voice',C.petVoicePlan('cat','波波','大家好').scenes.length===1&&C.petVoicePlan('dog','','hi').note.includes('唔係真寵物'));
+ok('v21 ui wired',allJs.includes('tabFun')&&allJs.includes('兒童創作模式')&&allJs.includes('寵物配音'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

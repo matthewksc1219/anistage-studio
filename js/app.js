@@ -592,7 +592,7 @@ function bindGuideBar(p){
 function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=project;
  const tabs=[...(p.kind==='series'?[['series',t('tabSeries')],['bible',t('tabBible')]]:[]),
   ['script',t('tabScript')],['rewrite',t('tabRewrite')],['assets',t('tabAssets')],['character',t('tabCharacter')],['consistency',t('tabConsistency')],['comfy',t('tabComfy')],['resources',t('tabResources')],['board',t('tabBoard')],['frames',t('tabFrames')],
-  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['more',t('tabMore')],['audio2',t('tabAudio2')],['publish2',t('tabPublish2')],['life',t('tabLife')],['export',t('tabExport')],['flow',t('tabFlow')]];
+  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['more',t('tabMore')],['audio2',t('tabAudio2')],['publish2',t('tabPublish2')],['life',t('tabLife')],['fun',t('tabFun')],['export',t('tabExport')],['flow',t('tabFlow')]];
  el.innerHTML=`<div class="card" style="margin-top:0">
   <div class="shot-head"><h2 style="margin:0">${esc(p.title||'未命名動畫')}${p.sample?` <span class="badge warm">${t('sampleTag')}</span>`:''}</h2>
   <span class="badge">${p.kind==='series'?'📚 '+((p.series&&p.series.episodes)||[]).length+' '+t('episodesUnit')+' · ':''}${p.duration}${t('seconds')}${p.kind==='series'?'/集':''} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)} · ${p.scenes.length} ${t('shotsUnit')}</span></div>
@@ -614,7 +614,7 @@ function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=pr
  $('#nlApply').onclick=applyNlEdit;
  $('#nlInput').addEventListener('keydown',e=>{if(e.key==='Enter')applyNlEdit();});
  ({series:tabSeries,bible:tabBible,script:tabScript,rewrite:tabRewrite,assets:tabAssets,character:tabCharacter,consistency:tabConsistency,comfy:tabComfy,resources:tabResources,board:tabBoard,frames:tabFrames,animate:tabAnimate,
-   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,more:tabMore,audio2:tabAudio2,publish2:tabPublish2,life:tabLife,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
+   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,more:tabMore,audio2:tabAudio2,publish2:tabPublish2,life:tabLife,fun:tabFun,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
 }
 function applyNlEdit(){ const cmd=$('#nlInput').value.trim(); if(!cmd)return;
  const r=C.parseEditCommand(cmd,project); const box=$('#nlResult');
@@ -2811,6 +2811,50 @@ function tabLife(el){ const p=project;
   p.scenes[0].frame=cv.toDataURL('image/png'); saveProject();
   $('#lfOldBox').innerHTML='<img src="'+p.scenes[0].frame+'" alt="舊相濾鏡預覽" style="max-width:100%;border-radius:12px">';
   toast(C.oldPhotoPlan().local); };
+}
+
+
+function tabFun(el){ const p=project;
+ el.innerHTML=`<div class="card"><h2>🌈 ${t('funTitle')}</h2><p class="muted">${t('funNote')}</p>
+ <details open><summary><strong>✂️ 長片剪精華（輕量版）</strong></summary>
+ <p class="small">${esc(C.highlightPlan('').division)}</p>
+ <label class="field"><span>貼上長片逐字稿／內容</span><textarea id="fuTranscript" placeholder="貼上逐字稿，系統本機揀精華句"></textarea></label>
+ <label class="field"><span>精華要幾長（秒）</span><input type="number" id="fuTarget" value="60" min="15" max="300"></label>
+ <button class="btn" id="fuHighlight">出精華分鏡</button></details>
+ <details><summary><strong>🧒 兒童創作模式</strong></summary>
+ <div class="why">${C.KIDS_CREATE_RULES.map(esc).join('<br>')}</div>
+ <div class="choice-grid">${C.kidsCreatePlan().starters.map(s=>'<button class="choice" data-kidstart="'+esc(s)+'"><strong>'+esc(s)+'</strong><span class="muted">㩒呢度開始</span></button>').join('')}</div></details>
+ <details><summary><strong>🐾 寵物配音</strong></summary>
+ <div class="two"><label class="field"><span>寵物</span><select id="fuPet">
+ ${C.PET_VOICES.map(v=>'<option value="'+v[0]+'">'+v[1]+'</option>').join('')}</select></label>
+ <label class="field"><span>寵物名</span><input type="text" id="fuPetName" placeholder="例如：波波"></label></div>
+ <label class="field"><span>想寵物講咩（一行一句）</span><textarea id="fuPetLines" placeholder="大家好，我係波波&#10;今日去公園玩"></textarea></label>
+ <div class="row"><button class="btn secondary" id="fuPetSound">▶ 試聽寵物聲</button>
+ <button class="btn warm" id="fuPetGo">出寵物動畫分鏡</button></div>
+ <p class="small muted">${esc(C.petVoicePlan('cat','','').note)}</p></details></div>${adSlot()}`;
+ bindAd();
+ $('#fuHighlight').onclick=()=>{ const plan=C.highlightPlan($('#fuTranscript').value,$('#fuTarget').value);
+  if(!plan.scenes.length){toast('先貼逐字稿');return;}
+  p.scenes=plan.scenes; p.title='精華版'; saveProject();
+  studioTab='animate'; render(); toast(plan.division); };
+ $$('[data-kidstart]').forEach(b=>b.onclick=()=>{ p.audience='kids'; p.church=false;
+  p.idea=b.dataset.kidstart; p.title=b.dataset.kidstart;
+  p.scenes=C.generateScript(p); saveProject(); applySettings();
+  studioTab='animate'; render(); toast('兒童模式：零廣告，大人陪同慢慢玩'); });
+ $('#fuPetSound').onclick=()=>{ const plan=C.petVoicePlan($('#fuPet').value,'','');
+  try{ const ac=new (window.AudioContext||window.webkitAudioContext)();
+   [0,.18,.36].forEach(off=>{const o=ac.createOscillator(),g=ac.createGain();
+    o.type='sine';o.frequency.setValueAtTime(plan.freq,ac.currentTime+off);
+    o.frequency.exponentialRampToValueAtTime(plan.freq*1.4,ac.currentTime+off+.12);
+    g.gain.setValueAtTime(.2,ac.currentTime+off);
+    g.gain.exponentialRampToValueAtTime(.01,ac.currentTime+off+.15);
+    o.connect(g);g.connect(ac.destination);o.start(ac.currentTime+off);
+    o.stop(ac.currentTime+off+.16);});
+  }catch(e){toast('播唔到聲');} };
+ $('#fuPetGo').onclick=()=>{ const plan=C.petVoicePlan($('#fuPet').value,$('#fuPetName').value,$('#fuPetLines').value);
+  if(!plan.scenes.length){toast('先寫想寵物講咩');return;}
+  p.title=plan.name+'寵物片'; p.scenes=plan.scenes; saveProject();
+  studioTab='animate'; render(); toast(plan.note); };
 }
 
 function tabVoice(el){ const p=project; let t=0;
