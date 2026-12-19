@@ -83,7 +83,7 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 1.2.0',C.VERSION==='1.2.0'&&ver.version==='1.2.0');
+ok('version is 1.3.0',C.VERSION==='1.3.0'&&ver.version==='1.3.0');
 ok('ad visible adult free',C.adVisible({audience:'adult'})===true);
 ok('ad visible teen (non-personalised note in UI)',C.adVisible({audience:'teen'})===true);
 ['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
@@ -487,6 +487,36 @@ ok('bg extract from story',extracted.background.setting==='modern-hk'&&extracted
 ok('bg bible world',C.applyBackgroundToBible({world:''},{setting:'fantasy',theme:'愛'}).world.includes('奇幻'));
 ok('bg i18n/ui wired',I.DICT['zh-Hant'].qBg.includes('故事背景')&&
  I.DICT['en'].qBg.includes('background')&&allJs.includes('bgExtract')&&allJs.includes('故事背景卡'));
+
+/* 音樂 MV 模式 v1.3.0 */
+ok('mv version',C.VERSION==='1.3.0');
+const mvLines=C.parseLyrics('[主歌]\n第一句\n第二句\n[副歌]\n副歌一句\n[Chorus]\nchorus line');
+ok('mv parse lyrics sections',mvLines.length===4&&mvLines[0].section==='verse'&&mvLines[2].section==='chorus'&&mvLines[3].section==='chorus');
+ok('mv bpm estimate',C.estimateBpmFromOnsets([0,.5,1,1.5,2,2.5,3,3.5]).bpm===120);
+ok('mv bpm honest low',C.estimateBpmFromOnsets([0,1]).bpm===0&&C.estimateBpmFromOnsets([]).plain.includes('估唔到'));
+const mvPlan=C.mvSectionPlan(180,[.1,.2,.5,.9,.4,.1]);
+ok('mv section plan sums',mvPlan.length===5&&Math.abs(mvPlan.reduce((a,x)=>a+x.seconds,0)-180)<.2&&mvPlan[2].id==='chorus');
+const mvCues=C.lyricCues(mvLines,180,mvPlan);
+ok('mv lyric cues in section',mvCues.length===4&&mvCues[2].start>=mvPlan[2].start&&mvCues[2].end<=mvPlan[2].end+.1);
+ok('mv cue adjust',C.adjustLyricCue(mvCues,0,5,3)[0].end===5.3);
+ok('mv srt',C.buildMvSrt(mvCues).includes('-->')&&C.buildMvSrt(mvCues).includes('副歌一句'));
+const mvOut=C.mvStoryboard({duration:180,bpm:120,lyricLines:mvLines,
+ character:{name:'小晴',locked:'短黑髮＋黃色外套'},background:{settingText:'海邊小鎮'}});
+ok('mv storyboard beat+identity',mvOut.scenes.length>=15&&
+ mvOut.scenes.every(x=>x.action.includes('身份卡鎖定'))&&
+ mvOut.scenes.some(x=>x.section==='chorus'&&x.subtitle==='副歌一句'));
+ok('mv chorus faster cuts',(()=>{const ch=mvOut.scenes.filter(x=>x.section==='chorus');
+ const intro=mvOut.scenes.filter(x=>x.section==='intro');
+ return ch[0].seconds<intro[0].seconds;})());
+ok('mv instrumental no lyrics',C.mvStoryboard({duration:60,lyricLines:[]}).scenes.every(x=>!x.subtitle));
+ok('mv copyright rules',C.MV_COPYRIGHT_RULES.join('').includes('唔提供下載他人歌曲')&&
+ C.MV_FREE_MUSIC_SOURCES.length>=4&&C.MV_FREE_MUSIC_SOURCES.every(x=>x.url.startsWith('https://')));
+ok('mv guide six steps',C.mvGuideSteps().length===6);
+ok('mv i18n parity',!!I.DICT['zh-Hant'].tabMv&&!!I.DICT['zh-Hans'].tabMv&&!!I.DICT['en'].tabMv&&
+ I.DICT['zh-Hant'].mvCopyright.includes('只用你自己'));
+ok('mv ui wired',allJs.includes('tabMv')&&allJs.includes('mvStoryboard')&&
+ allJs.includes('decodeAudioData')&&allJs.includes('createMediaElementSource')&&
+ allJs.includes('音樂 MV')&&allJs.includes('唔上傳'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

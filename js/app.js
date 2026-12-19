@@ -123,7 +123,7 @@ function renderHome(){ const el=$('#view-home');
  <label class="field" style="text-align:left"><span style="color:#fff">✍️ 一句話講你想做咩（之後一步步問你時長／格式／風格）</span>
  <textarea id="hPrompt" placeholder="例如：一隻怕水嘅小鴨學游水，60秒直版，兒童繪本風" style="min-height:64px"></textarea></label>
  <div class="row" role="group" aria-label="模式切換">
- ${[['wizard','🧭 引導問卷'],['series','📚 多集系列'],['short-drama','🎭 短劇'],['image','🖼 分鏡生圖'],['video','🎬 影片']].map(m=>
+ ${[['wizard','🧭 引導問卷'],['series','📚 多集系列'],['short-drama','🎭 短劇'],['image','🖼 分鏡生圖'],['video','🎬 影片'],['mv','🎵 音樂 MV']].map(m=>
   `<button class="btn small secondary" data-hmode="${m[0]}" aria-pressed="${m[0]==='wizard'}">${m[1]}</button>`).join('')}</div>
  <div class="row" style="margin-top:12px"><button class="btn warm" id="hStart">🎬 ${t('startWizard')}</button>
  <button class="btn secondary" id="hSample">▶ ${t('trySample')}</button>
@@ -181,6 +181,7 @@ function renderHome(){ const el=$('#view-home');
    if(hMode==='short-drama'){draft.purpose='short-drama';draft.ratio='9:16';draft.duration=60;}
    if(hMode==='image'){draft.output='分鏡包';}
    if(hMode==='video'){draft.route='local-first';}
+   if(hMode==='mv'){draft.purpose='music-mv';draft.mv={fileName:'',duration:0,bpm:0,lyricMode:'paste',lyrics:'',cues:[],plan:[],energies:[],analysis:'',step:1};project=draft;saveProject();studioTab='mv';nav('studio');return;}
    wizStep=prompt?3:0;nav('wizard');};
  const hi=$('#hIntro60'); if(hi)hi.onclick=()=>{store.set('seenIntro',true);
    project=sampleProject();saveProject();studioTab='animate';nav('studio');
@@ -591,7 +592,7 @@ function bindGuideBar(p){
 function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=project;
  const tabs=[...(p.kind==='series'?[['series',t('tabSeries')],['bible',t('tabBible')]]:[]),
   ['script',t('tabScript')],['rewrite',t('tabRewrite')],['assets',t('tabAssets')],['character',t('tabCharacter')],['consistency',t('tabConsistency')],['comfy',t('tabComfy')],['resources',t('tabResources')],['board',t('tabBoard')],['frames',t('tabFrames')],
-  ['animate',t('tabAnimate')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['export',t('tabExport')],['flow',t('tabFlow')]];
+  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['export',t('tabExport')],['flow',t('tabFlow')]];
  el.innerHTML=`<div class="card" style="margin-top:0">
   <div class="shot-head"><h2 style="margin:0">${esc(p.title||'未命名動畫')}${p.sample?` <span class="badge warm">${t('sampleTag')}</span>`:''}</h2>
   <span class="badge">${p.kind==='series'?'📚 '+((p.series&&p.series.episodes)||[]).length+' '+t('episodesUnit')+' · ':''}${p.duration}${t('seconds')}${p.kind==='series'?'/集':''} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)} · ${p.scenes.length} ${t('shotsUnit')}</span></div>
@@ -613,7 +614,7 @@ function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=pr
  $('#nlApply').onclick=applyNlEdit;
  $('#nlInput').addEventListener('keydown',e=>{if(e.key==='Enter')applyNlEdit();});
  ({series:tabSeries,bible:tabBible,script:tabScript,rewrite:tabRewrite,assets:tabAssets,character:tabCharacter,consistency:tabConsistency,comfy:tabComfy,resources:tabResources,board:tabBoard,frames:tabFrames,animate:tabAnimate,
-   voice:tabVoice,languages:tabLanguages,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
+   mv:tabMv,voice:tabVoice,languages:tabLanguages,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
 }
 function applyNlEdit(){ const cmd=$('#nlInput').value.trim(); if(!cmd)return;
  const r=C.parseEditCommand(cmd,project); const box=$('#nlResult');
@@ -2184,6 +2185,157 @@ function handoffText(p){ const lines=[`逐幀工坊 AniStage Studio — 逐鏡�
  return lines.filter(x=>x!=='').join('\n'); }
 
 /* ---------- Voice, export, flow ---------- */
+/* ---------- 音樂 MV 模式 ---------- */
+let mvAudio={url:'',name:'',ctx:null,source:null};
+function ensureMv(p){ if(!p.mv)p.mv={fileName:'',duration:0,bpm:0,lyricMode:'paste',
+ lyrics:'',cues:[],plan:[],energies:[],analysis:'',step:1}; return p.mv; }
+function tabMv(el){ const p=project; const mv=ensureMv(p); preloadFrames(p);
+ const {w,h}=stageSize(p);
+ el.innerHTML=`<div class="card"><h2>🎵 ${t('mvTitle')}</h2><p class="muted">${t('mvNote')}</p>
+ <div class="why" style="font-size:1.05em"><strong>⚖️ ${esc(t('mvCopyright'))}</strong>
+ <ul>${C.MV_COPYRIGHT_RULES.map(r=>'<li>'+esc(r)+'</li>').join('')}</ul>
+ <p class="small">冇自己音樂？可以去免費授權音樂庫揀，逐首睇授權：<br>
+ ${C.MV_FREE_MUSIC_SOURCES.map(s=>'<a href="'+s.url+'" target="_blank" rel="noopener">'+esc(s.name)+'</a>（'+esc(s.note)+'）').join(' · ')}</p></div>
+ <ol class="small">${C.mvGuideSteps().map(s=>'<li>'+esc(s)+'</li>').join('')}</ol>
+ <h3>第 1 步：上載你嘅音樂</h3>
+ <label class="field"><span>揀音樂檔（mp3／wav／m4a，只喺你部裝置，唔上傳）</span>
+ <input type="file" id="mvFile" accept="audio/*,.mp3,.wav,.m4a"></label>
+ <p class="small" id="mvFileInfo">${mv.fileName?'已揀：'+esc(mv.fileName)+'（'+Math.round(mv.duration)+' 秒）——重新開頁要再揀一次檔案，音樂唔會存入項目。':'未揀音樂都得，可以先填歌詞同故事，之後先上載。'}</p>
+ ${mvAudio.url?'<audio id="mvPlayer" controls src="'+mvAudio.url+'" style="width:100%"></audio>':''}
+ <h3>第 2 步：歌詞點安排？</h3>
+ <div class="row" role="group" aria-label="歌詞安排">
+ ${[['paste','✍️ 貼上／自己寫歌詞'],['instrumental','🎹 純音樂，冇歌詞']].map(m=>
+  '<button class="btn small '+(mv.lyricMode===m[0]?'':'secondary')+'" data-mvlyric="'+m[0]+'">'+m[1]+'</button>').join('')}</div>
+ ${mv.lyricMode!=='instrumental'?`<label class="field"><span>歌詞（一句一行；可以加 [主歌] [副歌] [橋段] 分段）</span>
+ <textarea id="mvLyrics" placeholder="[主歌]&#10;清晨嘅光照入窗邊&#10;[副歌]&#10;我哋一齊飛向明天">${esc(mv.lyrics)}</textarea></label>`:''}
+ <h3>第 3 步：故事背景、主角、畫風、平台</h3>
+ <div class="two">
+ <label class="field"><span>故事發生喺邊度？</span><input type="text" id="mvSetting" value="${esc((p.background&&p.background.settingText)||'')}" placeholder="例如：現代香港海邊小鎮"></label>
+ <label class="field"><span>主角係邊個？（身份卡鎖定，每鏡同一個樣）</span><input type="text" id="mvHero" value="${esc((p.characters[0]||{}).name||'')}" placeholder="例如：小晴"></label>
+ <label class="field"><span>畫風</span><select id="mvStyle">${C.STYLES.map(s=>'<option value="'+s.id+'"'+(p.style===s.id?' selected':'')+'>'+esc(s.zh)+'</option>').join('')}</select></label>
+ <label class="field"><span>放邊個平台？（自動定畫面尺寸）</span><select id="mvPlatform">
+ ${C.PLATFORM_PRESETS.map(x=>'<option value="'+x.id+'">'+esc(x.zh)+'（'+x.width+'×'+x.height+'）</option>').join('')}</select></label></div>
+ <h3>第 4 步：聽節奏（本機分析，誠實估算）</h3>
+ <div class="row"><button class="btn" id="mvAnalyze">🎧 分析節奏</button>
+ <label>速度（每分鐘幾多拍，可改）<input type="number" id="mvBpm" min="0" max="240" value="${mv.bpm||''}" style="width:90px"></label></div>
+ <p class="small" id="mvAnalysis">${esc(mv.analysis||'上載音樂後撳分析：系統喺你部裝置估速度同邊段最響，唔上傳，估算唔啱可以自己改。')}</p>
+ ${mv.plan.length?'<table class="plan"><tr><th>段落</th><th>時間</th><th>強弱</th><th>鏡頭</th></tr>'+
+  mv.plan.map(s=>'<tr><td>'+esc(s.zh)+'</td><td>'+s.start+'–'+s.end+' 秒</td><td>'+esc(s.energy)+'</td><td>'+esc(s.shotSize)+' · '+esc(s.camera)+'</td></tr>').join('')+'</table>':''}
+ <h3>第 5 步：自動分鏡＋歌詞字幕</h3>
+ <div class="row"><button class="btn warm" id="mvStoryboard">🎬 按段落自動分鏡</button>
+ <button class="btn secondary" id="mvSrt">⬇ 歌詞字幕檔</button>
+ <button class="btn secondary" id="mvCsv">⬇ MV 分鏡表</button></div>
+ <p class="small muted">副歌鏡頭切得快啲、畫面最精彩；前奏尾奏慢啲。歌詞逐句做字幕，下面逐句改時間。</p>
+ ${mv.cues.length?'<div class="timeline">'+mv.cues.map((c,i)=>
+  '<div><strong>'+esc(c.text)+'</strong> <span class="badge">'+esc(c.section)+'</span><br>'+
+  '開始 <input type="number" step="0.1" min="0" value="'+c.start+'" data-cue-start="'+i+'" style="width:80px"> 秒 '+
+  '完結 <input type="number" step="0.1" min="0" value="'+c.end+'" data-cue-end="'+i+'" style="width:80px"> 秒</div>').join('')+'</div>':''}
+ <h3>第 6 步：連音樂睇樣片同輸出</h3>
+ <canvas class="stage" id="mvStage" width="${w}" height="${h}" aria-label="MV 樣片預覽"></canvas>
+ <div class="row" style="margin-top:12px"><button class="btn" id="mvPlay">▶ 連音樂播放樣片</button>
+ <button class="btn warm" id="mvRender">⬇ 輸出 MV（連音樂）</button></div>
+ <p class="muted small">輸出會即時播放全首歌一次錄低，格式按你瀏覽器支援（MP4 或 WebM）明示；請唔好切走分頁。未上載音樂就輸出唔到連音樂版，可以先去「動畫樣片」頁出無聲樣片。</p>
+ <div id="mvStatus" class="small" aria-live="polite"></div></div>
+ ${adSlot()}`;
+ bindAd();
+ const cv=$('#mvStage'),ctx=cv.getContext('2d'); drawStageAt(ctx,w,h,p,0);
+ const collect=()=>{ const lt=$('#mvLyrics'); if(lt)mv.lyrics=lt.value;
+  p.background=p.background||{}; p.background.settingText=$('#mvSetting').value.trim();
+  const hero=$('#mvHero').value.trim();
+  if(hero){ if(!p.characters.length)p.characters=[{name:hero,appearance:'',outfit:'',personality:'',locked:''}];
+   else p.characters[0].name=hero; }
+  p.style=$('#mvStyle').value;
+  const plan=C.platformPlan([$('#mvPlatform').value]); p.ratio=plan.primaryRatio;
+  p.platforms=[$('#mvPlatform').value];
+  mv.bpm=Number($('#mvBpm').value)||0; };
+ $$('[data-mvlyric]').forEach(b=>b.onclick=()=>{collect();mv.lyricMode=b.dataset.mvlyric;
+  saveProject();render();});
+ $('#mvFile').onchange=async e=>{ const f=e.target.files[0]; if(!f)return;
+  if(mvAudio.url)URL.revokeObjectURL(mvAudio.url);
+  mvAudio={url:URL.createObjectURL(f),name:f.name,ctx:null,source:null};
+  mv.fileName=f.name; mv.step=2;
+  try{ const buf=await f.arrayBuffer();
+   const AC=window.AudioContext||window.webkitAudioContext;
+   const ac=new AC(); const audio=await ac.decodeAudioData(buf.slice(0));
+   mv.duration=Math.round(audio.duration*10)/10; p.duration=Math.round(audio.duration);
+   const ch=audio.getChannelData(0); const win=Math.floor(audio.sampleRate/2);
+   const energies=[]; const onsets=[]; let prev=0;
+   for(let i=0;i<ch.length;i+=win){ let sum=0; const end=Math.min(ch.length,i+win);
+    for(let j=i;j<end;j+=16)sum+=ch[j]*ch[j];
+    const rms=Math.sqrt(sum/Math.max(1,(end-i)/16)); energies.push(Math.round(rms*1000)/1000);
+    if(rms>prev*1.6&&rms>.05)onsets.push(i/audio.sampleRate); prev=rms; }
+   mv.energies=energies.slice(0,1200);
+   const bpmEst=C.estimateBpmFromOnsets(onsets); if(bpmEst.bpm)mv.bpm=bpmEst.bpm;
+   mv.analysis=C.energyProfile(mv.energies).plain+' '+bpmEst.plain;
+   mv.plan=C.mvSectionPlan(mv.duration,mv.energies);
+   ac.close&&ac.close();
+  }catch(err){ mv.analysis='呢個檔案讀唔到（可能格式唔支援）。試 mp3／wav／m4a，或者先填歌詞故事，之後再上載。'; }
+  saveProject(); render();
+  toast('音樂已喺本機讀好，唔會上傳'); };
+ $('#mvAnalyze').onclick=()=>{ collect();
+  if(!mv.duration){toast('先上載音樂，先分析到節奏');return;}
+  mv.plan=C.mvSectionPlan(mv.duration,mv.energies);
+  if(!mv.analysis)mv.analysis=C.energyProfile(mv.energies).plain;
+  saveProject();render(); };
+ $('#mvStoryboard').onclick=()=>{ collect();
+  const dur=mv.duration||p.duration||60;
+  const lines=mv.lyricMode==='instrumental'?[]:C.parseLyrics(mv.lyrics);
+  const out=C.mvStoryboard({duration:dur,bpm:mv.bpm,energies:mv.energies,
+   lyricLines:lines,character:p.characters[0],
+   background:{settingText:(p.background&&p.background.settingText)||'故事世界'}});
+  p.scenes=out.scenes; p.duration=Math.round(dur); p.purpose='music-mv';
+  mv.plan=out.plan; mv.cues=out.cues; mv.step=6;
+  saveProject(); render(); toast(out.plain); };
+ $$('[data-cue-start],[data-cue-end]').forEach(inp=>inp.onchange=()=>{
+  const i=Number(inp.dataset.cueStart!=null?inp.dataset.cueStart:inp.dataset.cueEnd);
+  const st=Number(document.querySelector('[data-cue-start="'+i+'"]').value);
+  const en=Number(document.querySelector('[data-cue-end="'+i+'"]').value);
+  mv.cues=C.adjustLyricCue(mv.cues,i,st,en);
+  p.scenes.forEach(s=>{const c=mv.cues.find(x=>s.start>=x.start&&s.start<x.end);
+   s.subtitle=c?c.text:''; s.dialogue=s.subtitle;});
+  saveProject(); toast('字幕時間已改'); });
+ $('#mvSrt').onclick=()=>{ collect();
+  const lines=mv.lyricMode==='instrumental'?[]:C.parseLyrics(mv.lyrics);
+  const cues=mv.cues.length?mv.cues:C.lyricCues(lines,mv.duration||p.duration||60);
+  downloadText((p.title||'anistage')+'-lyrics.srt',C.buildMvSrt(cues)); };
+ $('#mvCsv').onclick=()=>downloadText((p.title||'anistage')+'-mv-storyboard.csv',
+  C.buildCsv(p.scenes,p,allAssets()),'text/csv;charset=utf-8');
+ let raf=null;
+ const playWithMusic=(destStream,onDone)=>{ const playerEl=$('#mvPlayer');
+  if(!playerEl||!mvAudio.url){toast('先上載音樂，先連到音樂播放');return false;}
+  playerEl.currentTime=0;
+  if(destStream){ try{ mvAudio.ctx=mvAudio.ctx||new (window.AudioContext||window.webkitAudioContext)();
+    if(!mvAudio.source){ mvAudio.source=mvAudio.ctx.createMediaElementSource(playerEl);
+     mvAudio.source.connect(mvAudio.ctx.destination); }
+    mvAudio.source.connect(destStream); }catch(e){} }
+  playerEl.play();
+  const tick=()=>{ drawStageAt(ctx,w,h,p,playerEl.currentTime);
+   const c=mv.cues.find(x=>playerEl.currentTime>=x.start&&playerEl.currentTime<x.end);
+   $('#mvStatus').textContent='播放中 '+playerEl.currentTime.toFixed(1)+' 秒'+(c?' · 🎤 '+c.text:'');
+   if(!playerEl.ended&&!playerEl.paused)raf=requestAnimationFrame(tick);
+   else if(onDone)onDone(); };
+  raf=requestAnimationFrame(tick); return true; };
+ $('#mvPlay').onclick=()=>playWithMusic(null,null);
+ $('#mvRender').onclick=()=>{ collect();
+  if(!mvAudio.url){toast('先上載音樂，先輸出到連音樂 MV');return;}
+  if(!window.MediaRecorder||!cv.captureStream){toast('呢個瀏覽器唔支援錄影輸出，請改用 Chrome／Edge，或匯出分鏡包');return;}
+  const stream=cv.captureStream(p.fps||24); let audioDest=null;
+  try{ mvAudio.ctx=mvAudio.ctx||new (window.AudioContext||window.webkitAudioContext)();
+   audioDest=mvAudio.ctx.createMediaStreamDestination();
+   audioDest.stream.getAudioTracks().forEach(tr=>stream.addTrack(tr)); }catch(e){}
+  const mime=['video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm']
+   .find(m=>{try{return MediaRecorder.isTypeSupported(m);}catch(e){return false;}});
+  if(!mime){toast('瀏覽器唔支援可用影片格式，請匯出分鏡包接力');return;}
+  const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:6000000});
+  const chunks=[]; rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+  rec.onstop=()=>{const ext=mime.includes('mp4')?'mp4':'webm';
+   download((p.title||'anistage')+'-MV.'+ext,new Blob(chunks,{type:mime}));
+   toast('MV 已下載（'+ext.toUpperCase()+' 連音樂，瀏覽器支援格式）');};
+  rec.start(250); $('#mvStatus').textContent='輸出中…即時播放全首歌，請唔好切走分頁';
+  if(!playWithMusic(audioDest,()=>setTimeout(()=>{try{rec.stop();}catch(e){}},400))){
+   try{rec.stop();}catch(e){} } };
+}
+
 function tabVoice(el){ const p=project; let t=0;
  el.innerHTML=`<div class="card"><h2>${t('voiceTitle')}</h2><p class="muted">${t('ttsNote')}</p>
  <div class="row"><button class="btn" id="voPlay">🔊 ${t('ttsPlay')}</button>
