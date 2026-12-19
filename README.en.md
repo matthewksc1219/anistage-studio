@@ -10,6 +10,7 @@ A free public AI animation platform. No account needed; AI features use your own
 ## Features
 One-question-at-a-time wizard → editable production-plan confirmation; asset library with `@name` references reused across the film; free preview before spending Key credits on HD; script import (txt/md/csv) with auto shot breakdown; on-device keyframes / AI images / per-shot retakes / A-B compare / review states; natural-language edits; export video, SRT, storyboard CSV, prompt handoff pack, project JSON (Keys stripped), PNG sequence ZIP, printable pitch deck; 5 AI Key slots by default, up to 10 (local → free cloud → paid), Keys stay on device; simple/pro modes; Traditional Chinese (HK, default) / Simplified / English; accessibility options; pure front-end PWA, zero CDN, works offline.
 
+- **素材庫中心（v2.2.0）**：音效音樂影片圖片疊加來源清單、自己素材庫、授權清單。詳見 `docs/MATERIALS.md`。
 - **趣味模式（v2.1.0）**：長片精華輕量、兒童創作、寵物配音。詳見 `docs/FUN_MODES.md`。
 - **生活範本（v2.0.0）**：婚禮壽宴畢業、旅遊、招聘宣傳、字幕翻譯配音、舊相修復引導。詳見 `docs/LIFE_TEMPLATES.md`。
 - **發佈工具（v1.9.0）**：追更包、內容安全檢查、數據動畫、虛擬主播、雲端備份引導。詳見 `docs/PUBLISH_TOOLS.md`。

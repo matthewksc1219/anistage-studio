@@ -592,7 +592,7 @@ function bindGuideBar(p){
 function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=project;
  const tabs=[...(p.kind==='series'?[['series',t('tabSeries')],['bible',t('tabBible')]]:[]),
   ['script',t('tabScript')],['rewrite',t('tabRewrite')],['assets',t('tabAssets')],['character',t('tabCharacter')],['consistency',t('tabConsistency')],['comfy',t('tabComfy')],['resources',t('tabResources')],['board',t('tabBoard')],['frames',t('tabFrames')],
-  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['more',t('tabMore')],['audio2',t('tabAudio2')],['publish2',t('tabPublish2')],['life',t('tabLife')],['fun',t('tabFun')],['export',t('tabExport')],['flow',t('tabFlow')]];
+  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['more',t('tabMore')],['audio2',t('tabAudio2')],['publish2',t('tabPublish2')],['life',t('tabLife')],['fun',t('tabFun')],['materials',t('tabMaterials')],['export',t('tabExport')],['flow',t('tabFlow')]];
  el.innerHTML=`<div class="card" style="margin-top:0">
   <div class="shot-head"><h2 style="margin:0">${esc(p.title||'未命名動畫')}${p.sample?` <span class="badge warm">${t('sampleTag')}</span>`:''}</h2>
   <span class="badge">${p.kind==='series'?'📚 '+((p.series&&p.series.episodes)||[]).length+' '+t('episodesUnit')+' · ':''}${p.duration}${t('seconds')}${p.kind==='series'?'/集':''} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)} · ${p.scenes.length} ${t('shotsUnit')}</span></div>
@@ -614,7 +614,7 @@ function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=pr
  $('#nlApply').onclick=applyNlEdit;
  $('#nlInput').addEventListener('keydown',e=>{if(e.key==='Enter')applyNlEdit();});
  ({series:tabSeries,bible:tabBible,script:tabScript,rewrite:tabRewrite,assets:tabAssets,character:tabCharacter,consistency:tabConsistency,comfy:tabComfy,resources:tabResources,board:tabBoard,frames:tabFrames,animate:tabAnimate,
-   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,more:tabMore,audio2:tabAudio2,publish2:tabPublish2,life:tabLife,fun:tabFun,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
+   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,more:tabMore,audio2:tabAudio2,publish2:tabPublish2,life:tabLife,fun:tabFun,materials:tabMaterials,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
 }
 function applyNlEdit(){ const cmd=$('#nlInput').value.trim(); if(!cmd)return;
  const r=C.parseEditCommand(cmd,project); const box=$('#nlResult');
@@ -2855,6 +2855,53 @@ function tabFun(el){ const p=project;
   if(!plan.scenes.length){toast('先寫想寵物講咩');return;}
   p.title=plan.name+'寵物片'; p.scenes=plan.scenes; saveProject();
   studioTab='animate'; render(); toast(plan.note); };
+}
+
+
+function tabMaterials(el){ const p=project; if(!p.materials)p.materials=[];
+ const group=(title,kind)=>'<details><summary><strong>'+title+'</strong></summary>'+
+  C.MATERIAL_SOURCES[kind].map(s=>'<div class="why"><a href="'+s.url+'" target="_blank" rel="noopener">'+
+   esc(s.name)+'</a><br><span class="small">授權：'+esc(s.license)+' · 商用：'+esc(s.commercial)+'</span></div>').join('')+'</details>';
+ el.innerHTML=`<div class="card"><h2>🗂 ${t('materialsTitle')}</h2><p class="muted">${t('materialsNote')}</p>
+ <div class="why">${esc(C.MATERIAL_NOTE)}</div>
+ ${group('🔊 音效庫','sfx')}${group('🎵 音樂庫','music')}${group('🎬 影片庫','video')}
+ ${group('🖼 圖片庫','image')}${group('✨ 轉場／疊加素材','overlay')}
+ <details open><summary><strong>📁 自己素材庫（本機管理）</strong></summary>
+ <div class="two"><label class="field"><span>素材名</span><input type="text" id="mtName" placeholder="例如：海邊日落片"></label>
+ <label class="field"><span>類型</span><select id="mtKind"><option value="video">影片</option><option value="image">圖片</option><option value="music">音樂</option><option value="sfx">音效</option><option value="overlay">疊加</option></select></label>
+ <label class="field"><span>來源</span><input type="text" id="mtSource" placeholder="例如：Pexels 下載"></label>
+ <label class="field"><span>授權</span><input type="text" id="mtLicense" placeholder="例如：Pexels 授權可商用"></label></div>
+ <label class="field"><span>標籤（逗號分隔）</span><input type="text" id="mtTags" placeholder="海邊,日落,開場"></label>
+ <div class="row"><button class="btn" id="mtAdd">加入素材庫</button>
+ <label style="flex:1">搜尋 <input type="text" id="mtSearch" placeholder="打標籤或名"></label></div>
+ <div id="mtList"></div>
+ <button class="btn secondary" id="mtLedger">⬇ 授權清單</button></details></div>${adSlot()}`;
+ bindAd();
+ const renderList=()=>{ const list=C.materialSearch(p.materials,$('#mtSearch').value);
+  $('#mtList').innerHTML=list.length?list.map(m=>'<div class="shot"><div class="shot-head"><strong>'+
+   (m.favorite?'⭐ ':'')+esc(m.name)+'</strong><span class="badge">'+esc(m.kind)+'</span></div>'+
+   '<p class="small muted">來源：'+esc(m.source)+' · 授權：'+esc(m.license)+
+   ((m.tags||[]).length?' · 標籤：'+esc(m.tags.join('、')):'')+'</p>'+
+   '<div class="row"><button class="btn small" data-mtuse="'+m.id+'">加入第一鏡</button>'+
+   '<button class="btn small secondary" data-mtfav="'+m.id+'">'+(m.favorite?'取消收藏':'收藏')+'</button>'+
+   '<button class="btn small danger" data-mtdel="'+m.id+'">刪除</button></div></div>').join('')
+   :'<p class="muted small">未有素材，或者搜尋冇結果。</p>';
+  $$('[data-mtuse]').forEach(b=>b.onclick=()=>{ const m=p.materials.find(x=>x.id===b.dataset.mtuse);
+   if(!p.scenes.length)p.scenes=C.generateScript(p);
+   p.scenes[0].action+='（素材：'+m.name+'，來源 '+m.source+'）';
+   saveProject(); toast('已加入第一鏡，授權已記錄'); });
+  $$('[data-mtfav]').forEach(b=>b.onclick=()=>{ const m=p.materials.find(x=>x.id===b.dataset.mtfav);
+   m.favorite=!m.favorite; saveProject(); renderList(); });
+  $$('[data-mtdel]').forEach(b=>b.onclick=()=>{ p.materials=p.materials.filter(x=>x.id!==b.dataset.mtdel);
+   saveProject(); renderList(); }); };
+ renderList();
+ $('#mtSearch').oninput=renderList;
+ $('#mtAdd').onclick=()=>{ if(!$('#mtName').value.trim()){toast('先填素材名');return;}
+  p.materials.push(C.materialRecord($('#mtName').value,$('#mtKind').value,
+   $('#mtSource').value,$('#mtLicense').value,$('#mtTags').value));
+  saveProject(); renderList(); toast('素材已加入，來源授權已記錄'); };
+ $('#mtLedger').onclick=()=>downloadText((p.title||'anistage')+'-license-ledger.txt',
+  '素材授權清單\n'+C.licenseLedger(p).map(x=>x.line).join('\n'));
 }
 
 function tabVoice(el){ const p=project; let t=0;

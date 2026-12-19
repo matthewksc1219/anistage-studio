@@ -83,7 +83,7 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 2.1.0',C.VERSION==='2.1.0'&&ver.version==='2.1.0');
+ok('version is 2.2.0',C.VERSION==='2.2.0'&&ver.version==='2.2.0');
 ok('ad visible adult free',C.adVisible({audience:'adult'})===true);
 ok('ad visible teen (non-personalised note in UI)',C.adVisible({audience:'teen'})===true);
 ['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
@@ -590,6 +590,14 @@ ok('highlight lite division',C.highlightPlan('呢段好重要，記住呢句。\
 ok('kids create zero ads',C.kidsCreatePlan().ads===false&&C.KIDS_CREATE_RULES.join('').includes('零廣告'));
 ok('pet voice',C.petVoicePlan('cat','波波','大家好').scenes.length===1&&C.petVoicePlan('dog','','hi').note.includes('唔係真寵物'));
 ok('v21 ui wired',allJs.includes('tabFun')&&allJs.includes('兒童創作模式')&&allJs.includes('寵物配音'));
+
+
+/* v2.2.0 素材庫中心 */
+ok('material sources licensed',Object.values(C.MATERIAL_SOURCES).flat().every(s=>s.url.startsWith('https://')&&s.license&&s.commercial));
+ok('material record/search',(()=>{const m=C.materialRecord('海邊片','video','Pexels','可商用','海邊,日落');return C.materialSearch([m],'日落').length===1&&C.materialSearch([m],'山').length===0;})());
+ok('license ledger',C.licenseLedger({materials:[C.materialRecord('a','image','自己','自己擁有','')]}).length===1);
+ok('material note no bundle',C.MATERIAL_NOTE.includes('唔捆綁'));
+ok('v22 ui wired',allJs.includes('tabMaterials')&&allJs.includes('自己素材庫')&&allJs.includes('授權清單'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);
