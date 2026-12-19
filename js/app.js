@@ -122,7 +122,7 @@ function renderHome(){ const el=$('#view-home');
  <label class="field" style="text-align:left"><span style="color:#fff">✍️ 一句話講你想做咩（之後一步步問你時長／格式／風格）</span>
  <textarea id="hPrompt" placeholder="例如：一隻怕水嘅小鴨學游水，60秒直版，兒童繪本風" style="min-height:64px"></textarea></label>
  <div class="row" role="group" aria-label="模式切換">
- ${[['wizard','🧭 引導問卷'],['series','📚 多集系列'],['short-drama','🎭 短劇'],['image','🖼 分鏡生圖'],['video','🎬 影片'],['mv','🎵 音樂 MV']].map(m=>
+ ${[['wizard','🧭 引導問卷'],['series','📚 多集系列'],['short-drama','🎭 短劇'],['image','🖼 分鏡生圖'],['video','🎬 影片'],['mv','🎵 音樂 MV'],['oneclick','⚡ 一鍵成片']].map(m=>
   `<button class="btn small secondary" data-hmode="${m[0]}" aria-pressed="${m[0]==='wizard'}">${m[1]}</button>`).join('')}</div>
  <div class="row" style="margin-top:12px"><button class="btn warm" id="hStart">🎬 ${t('startWizard')}</button>
  <button class="btn secondary" id="hSample">▶ ${t('trySample')}</button>
@@ -183,6 +183,7 @@ function renderHome(){ const el=$('#view-home');
    if(hMode==='short-drama'){draft.purpose='short-drama';draft.ratio='9:16';draft.duration=60;}
    if(hMode==='image'){draft.output='分鏡包';}
    if(hMode==='video'){draft.route='local-first';}
+   if(hMode==='oneclick'){draft.idea=prompt||draft.idea;project=draft;saveProject();studioTab='oneclick';nav('studio');return;}
    if(hMode==='mv'){draft.purpose='music-mv';draft.mv={fileName:'',duration:0,bpm:0,lyricMode:'paste',lyrics:'',cues:[],plan:[],energies:[],analysis:'',step:1};project=draft;saveProject();studioTab='mv';nav('studio');return;}
    wizStep=prompt?3:0;nav('wizard');};
  const hi=$('#hIntro60'); if(hi)hi.onclick=()=>{store.set('seenIntro',true);
@@ -594,7 +595,7 @@ function bindGuideBar(p){
 function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=project;
  const tabs=[...(p.kind==='series'?[['series',t('tabSeries')],['bible',t('tabBible')]]:[]),
   ['script',t('tabScript')],['rewrite',t('tabRewrite')],['assets',t('tabAssets')],['character',t('tabCharacter')],['consistency',t('tabConsistency')],['comfy',t('tabComfy')],['resources',t('tabResources')],['board',t('tabBoard')],['frames',t('tabFrames')],
-  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['more',t('tabMore')],['audio2',t('tabAudio2')],['publish2',t('tabPublish2')],['life',t('tabLife')],['fun',t('tabFun')],['materials',t('tabMaterials')],['timeline2',t('tabTimeline2')],['export',t('tabExport')],['flow',t('tabFlow')]];
+  ['animate',t('tabAnimate')],['oneclick',t('tabOneclick')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['more',t('tabMore')],['audio2',t('tabAudio2')],['publish2',t('tabPublish2')],['life',t('tabLife')],['fun',t('tabFun')],['materials',t('tabMaterials')],['timeline2',t('tabTimeline2')],['export',t('tabExport')],['flow',t('tabFlow')]];
  el.innerHTML=`<div class="card" style="margin-top:0">
   <div class="shot-head"><h2 style="margin:0">${esc(p.title||'未命名動畫')}${p.sample?` <span class="badge warm">${t('sampleTag')}</span>`:''}</h2>
   <span class="badge">${p.kind==='series'?'📚 '+((p.series&&p.series.episodes)||[]).length+' '+t('episodesUnit')+' · ':''}${p.duration}${t('seconds')}${p.kind==='series'?'/集':''} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)} · ${p.scenes.length} ${t('shotsUnit')}</span></div>
@@ -616,7 +617,7 @@ function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=pr
  $('#nlApply').onclick=applyNlEdit;
  $('#nlInput').addEventListener('keydown',e=>{if(e.key==='Enter')applyNlEdit();});
  ({series:tabSeries,bible:tabBible,script:tabScript,rewrite:tabRewrite,assets:tabAssets,character:tabCharacter,consistency:tabConsistency,comfy:tabComfy,resources:tabResources,board:tabBoard,frames:tabFrames,animate:tabAnimate,
-   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,more:tabMore,audio2:tabAudio2,publish2:tabPublish2,life:tabLife,fun:tabFun,materials:tabMaterials,timeline2:tabTimeline2,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
+   mv:tabMv,oneclick:tabOneClick,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,more:tabMore,audio2:tabAudio2,publish2:tabPublish2,life:tabLife,fun:tabFun,materials:tabMaterials,timeline2:tabTimeline2,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
 }
 function applyNlEdit(){ const cmd=$('#nlInput').value.trim(); if(!cmd)return;
  const r=C.parseEditCommand(cmd,project); const box=$('#nlResult');
@@ -2857,6 +2858,171 @@ function tabFun(el){ const p=project;
   if(!plan.scenes.length){toast('先寫想寵物講咩');return;}
   p.title=plan.name+'寵物片'; p.scenes=plan.scenes; saveProject();
   studioTab='animate'; render(); toast(plan.note); };
+}
+
+
+function speakSegments(segments,rate,pitch,done){ let i=0;
+ const next=()=>{ if(i>=segments.length){if(done)done();return;}
+  const seg=segments[i++];
+  const after=()=>setTimeout(next,(seg.pauseAfter||0)*1000);
+  if(!seg.text){after();return;}
+  try{ const u=new SpeechSynthesisUtterance(seg.text);
+   const vs=speechSynthesis.getVoices();
+   const pref=vs.find(v=>/yue|zh[-_]HK/i.test(v.lang))||vs.find(v=>/^zh/i.test(v.lang));
+   if(pref)u.voice=pref; u.lang=pref?pref.lang:'zh-HK';
+   u.rate=rate||0.95; u.pitch=pitch||1; u.onend=after; u.onerror=after;
+   speechSynthesis.speak(u); }catch(e){after();} };
+ try{speechSynthesis.cancel();}catch(e){} next(); }
+function tabOneClick(el){ const p=project; if(!p.taskHistory)p.taskHistory=[];
+ if(!p.subtitleStyle)p.subtitleStyle='bold-yellow';
+ if(!p.presetProfile)p.presetProfile='shorts-fast';
+ const prof=C.presetProfile(p.presetProfile);
+ el.innerHTML=`<div class="card"><h2>⚡ ${t('oneclickTitle')}</h2><p class="muted">${t('oneclickNote')}</p>
+ <div class="why">免安裝、開連結即用，唔使下載任何程式；AI 用你自己 Key（只存你裝置），唔用共用 Key。${esc(C.EASY_RISK_NOTE)}</div>
+ <details open><summary><strong>⚡ 一鍵成片（打主題就得）</strong></summary>
+ <label class="field"><span>主題／關鍵詞（一句話）</span>
+ <input type="text" id="ocTopic" value="${esc(p.idea||'')}" placeholder="例如：香港海邊小朋友學游水"></label>
+ <div class="two"><label class="field"><span>時長</span><select id="ocDur">
+ ${[30,45,60,90,120].map(d=>`<option value="${d}" ${p.duration===d?'selected':''}>${d} 秒</option>`).join('')}</select></label>
+ <label class="field"><span>畫面尺寸（按平台）</span><select id="ocRatio">
+ ${['9:16','16:9','1:1','4:5'].map(r=>`<option ${p.ratio===r?'selected':''}>${r}</option>`).join('')}</select></label></div>
+ <label class="field"><span>參數預設（一鍵套用語速／音色／尺寸／字幕）</span><select id="ocPreset">
+ ${C.PRESET_PROFILES.map(x=>`<option value="${x.id}" ${p.presetProfile===x.id?'selected':''}>${x.zh}：${esc(x.plain)}</option>`).join('')}</select></label>
+ <button class="btn warm" id="ocRun">⚡ 一鍵成片</button>
+ <div id="ocProgress" aria-live="polite"></div>
+ <div id="ocResult"></div></details>
+ <details><summary><strong>🧬 批量變體（同一主題出多條）</strong></summary>
+ <p class="small muted">唔同開場、時長、平台尺寸一次出多條，揀啱嗰條套用；任務歷史會記錄。</p>
+ <div class="row"><label>出幾多條 <input type="number" id="ocVarCount" value="3" min="1" max="12" style="width:70px"></label>
+ <button class="btn" id="ocVariants">生成變體</button></div>
+ <div id="ocVarList"></div>
+ <h3>🕘 任務歷史</h3><div id="ocHistory"></div></details>
+ <details><summary><strong>💬 字幕樣式庫（撳嚟預覽）</strong></summary>
+ <div class="choice-grid">${C.SUBTITLE_STYLES.map(s=>`<button class="choice" data-substyle="${s.id}" aria-pressed="${p.subtitleStyle===s.id}"><strong>${s.zh}</strong><span style="${C.subtitleStyleCss(s.id)};font-size:20px">字幕預覽 Subtitle</span></button>`).join('')}</div>
+ <div id="ocSubPreview" style="background:#1b1f4b;border-radius:14px;padding:22px;text-align:center;margin-top:10px"></div></details>
+ <details><summary><strong>🎙 配音停頓同完整試聽</strong></summary>
+ <p class="small">${esc(C.parseTtsPauses('').guide)}</p>
+ <label class="field"><span>試一句（可加停頓標籤）</span>
+ <textarea id="ocTtsText" placeholder="大家好[pause:0.8]今日講一個故事">大家好[pause:0.8]今日講一個故事[pause]慢慢聽。</textarea></label>
+ <div class="row"><button class="btn small secondary" id="ocInsertPause">插入 [pause]</button>
+ <button class="btn" id="ocTtsTry">▶ 試聽呢句</button>
+ <button class="btn secondary" id="ocTtsFull">▶ 完整試聽全片旁白</button>
+ <button class="btn small danger" id="ocTtsStop">停止</button></div>
+ <div id="ocTtsInfo" class="small" aria-live="polite"></div></details>
+ <details><summary><strong>🎬 素材自動匹配</strong></summary>
+ <p class="small muted">逐段抽關鍵詞，配自己素材庫（素材庫頁加入）；冇素材就俾關鍵詞去免費授權來源下載。片段時長、速度、轉場、裁切填滿／留邊逐段定好。</p>
+ <div class="two"><label class="field"><span>匹配方式</span><select id="ocMatchMode">
+ <option value="random">隨機配（每次唔同）</option><option value="sequential">順序配</option></select></label>
+ <label class="field"><span>畫面填法</span><select id="ocFit">
+ <option value="fill">裁切填滿畫面</option><option value="letterbox">留邊唔裁切</option></select></label>
+ <label class="field"><span>轉場</span><select id="ocTrans">
+ ${['淡入淡出','滑入','推近','硬切'].map(x=>`<option>${x}</option>`).join('')}</select></label></div>
+ <button class="btn" id="ocMatch">自動匹配素材</button>
+ <div id="ocMatchList"></div></details>
+ <details><summary><strong>🛍 文案黃金鏈路（產品廣告範本）</strong></summary>
+ <p class="small muted">吸引注意 → 建立信任 → 引導行動。信任段唔作假見證、唔保證效果。</p>
+ <div class="two"><label class="field"><span>產品名</span><input type="text" id="ocProduct" placeholder="例如：保溫水杯"></label>
+ <label class="field"><span>俾邊個睇</span><input type="text" id="ocAudience" placeholder="例如：成日飲凍水嘅你"></label></div>
+ <button class="btn" id="ocGolden">套用黃金鏈路劇本</button></details>
+ <details><summary><strong>⚙️ 設定匯入匯出＋API／CLI 交接包</strong></summary>
+ <p class="small muted">設定同交接包都唔含 Key。交接包俾你自己 Agent／桌面工具接力生成同剪輯。</p>
+ <div class="row"><button class="btn small" id="ocSetExport">⬇ 匯出設定（剔除 Key）</button>
+ <label class="btn small secondary" style="cursor:pointer">匯入設定<input type="file" id="ocSetImport" accept="application/json" class="sr"></label>
+ <button class="btn small" id="ocHandoff">⬇ API 交接包 JSON</button>
+ <button class="btn small secondary" id="ocCli">⬇ CLI 交接說明</button></div>
+ <div id="ocSetInfo" class="small" aria-live="polite"></div></details>
+ </div>${adSlot()}`;
+ bindAd();
+ const renderHistory=()=>{ $('#ocHistory').innerHTML=p.taskHistory.length?
+  p.taskHistory.map(h=>`<div class="why">${esc(h.status)} · <strong>${esc(h.title)}</strong>
+   <span class="muted small">${esc(h.detail||'')} · ${esc(String(h.at||'').slice(0,16).replace('T',' '))}</span>
+   <button class="btn small danger" data-histdel="${h.id}">刪除</button></div>`).join('')
+  :'<p class="muted small">未有任務紀錄，一鍵成片之後會喺度。</p>';
+  $$('[data-histdel]').forEach(b=>b.onclick=()=>{p.taskHistory=C.taskHistoryReducer(p.taskHistory,{type:'remove',id:b.dataset.histdel});saveProject();renderHistory();}); };
+ renderHistory();
+ const renderSubPreview=()=>{ const sample=(p.scenes[0]&&(p.scenes[0].subtitle||p.scenes[0].dialogue))||'字幕預覽：跟住逐字高亮';
+  $('#ocSubPreview').innerHTML='<span style="'+C.subtitleStyleCss(p.subtitleStyle)+'">'+
+   C.wordHighlight(sample,.6).map(w=>w.lit?'<span style="color:'+C.subtitleStyleById(p.subtitleStyle).highlight+'">'+esc(w.ch)+'</span>':esc(w.ch)).join('')+'</span>'+
+   '<div class="small" style="color:#fff;margin-top:8px">逐字高亮預覽（讀到邊亮到邊）</div>'; };
+ renderSubPreview();
+ $$('[data-substyle]').forEach(b=>b.onclick=()=>{p.subtitleStyle=b.dataset.substyle;saveProject();
+  $$('[data-substyle]').forEach(x=>x.setAttribute('aria-pressed',x===b));renderSubPreview();
+  toast('字幕樣式已套用：'+C.subtitleStyleById(p.subtitleStyle).zh);});
+ $('#ocPreset').onchange=()=>{ const pr=C.presetProfile($('#ocPreset').value);
+  p.presetProfile=pr.id; p.ratio=pr.ratio; p.subtitleStyle=pr.subtitleStyle;
+  $('#ocRatio').value=pr.ratio; saveProject(); renderSubPreview();
+  toast('預設已套用：'+pr.zh+'（語速 ×'+pr.rate+'、'+pr.ratio+'）'); };
+ $('#ocRun').onclick=()=>{ const topic=$('#ocTopic').value.trim()||p.idea||'一個小角色嘅一日';
+  const plan=C.oneClickPlan(topic,{duration:Number($('#ocDur').value),ratio:$('#ocRatio').value,
+   style:p.style,subtitleStyle:p.subtitleStyle,characters:p.characters});
+  const box=$('#ocProgress'); let i=0;
+  box.innerHTML=plan.steps.map((s,j)=>'<div class="why" id="ocStep'+j+'">⬜ <strong>'+s.zh+'</strong> <span class="muted small">'+esc(s.plain)+'</span></div>').join('');
+  const tick=()=>{ if(i>0){const prev=$('#ocStep'+(i-1)); if(prev)prev.innerHTML=prev.innerHTML.replace('⬜','✅');}
+   if(i>=plan.steps.length){
+    p.idea=plan.topic; p.title=plan.topic.slice(0,24); p.duration=plan.duration; p.ratio=plan.ratio;
+    p.scenes=C.matchMaterials(plan.scenes,p.materials||[],{mode:'random',fit:'fill',transition:'淡入淡出',seed:Date.now()%100000});
+    p.taskHistory=C.taskHistoryReducer(p.taskHistory,{type:'add',title:'一鍵成片：'+plan.topic,kind:'oneclick',detail:plan.duration+'秒 · '+plan.ratio+' · '+p.scenes.length+'段'});
+    saveProject(); renderHistory(); renderSubPreview();
+    $('#ocResult').innerHTML='<div class="why">✅ 樣片準備好：'+p.scenes.length+' 段，每段關鍵詞同素材配好，劇本可以去「劇本」頁逐句改。</div>'+
+     p.scenes.map(sc=>'<div class="shot"><div class="shot-head"><strong>第'+sc.index+'段 · '+esc(sc.beat)+'</strong><span class="badge">'+sc.seconds+'秒</span></div>'+
+      '<p class="small">'+esc(sc.dialogue||sc.subtitle||'')+'</p><p class="small muted">素材關鍵詞：'+esc((sc.keywords||[]).join(' / '))+'<br>'+esc(sc.clip?sc.clip.plain:'')+'</p></div>').join('')+
+     '<div class="row"><button class="btn warm" id="ocGoAnimate">▶ 去睇樣片</button>'+
+     '<button class="btn secondary" id="ocGoScript">✏️ 改劇本</button></div>';
+    $('#ocGoAnimate').onclick=()=>{studioTab='animate';render();};
+    $('#ocGoScript').onclick=()=>{studioTab='script';render();};
+    toast('一鍵成片完成，樣片準備好'); return; }
+   const cur=$('#ocStep'+i); if(cur)cur.innerHTML=cur.innerHTML.replace('⬜','⏳');
+   i++; setTimeout(tick,settings.reduceMotion?60:420); };
+  tick(); };
+ $('#ocVariants').onclick=()=>{ const topic=$('#ocTopic').value.trim()||p.idea||'主題';
+  const vars=C.batchVariants(topic,Number($('#ocVarCount').value),{duration:Number($('#ocDur').value),style:p.style});
+  p.taskHistory=C.taskHistoryReducer(p.taskHistory,{type:'add',title:'批量變體：'+topic,kind:'variants',detail:vars.length+'條變體'});
+  saveProject(); renderHistory();
+  $('#ocVarList').innerHTML=vars.map((v,i)=>'<div class="shot"><div class="shot-head"><strong>'+esc(v.title)+'</strong>'+
+   '<span class="badge">'+esc(v.platform)+' · '+v.ratio+' · '+v.duration+'秒</span></div>'+
+   '<p class="small muted">開場：'+esc(v.hook)+' · '+v.plan.scenes.length+'段</p>'+
+   '<button class="btn small" data-variant="'+i+'">套用呢條</button></div>').join('');
+  $$('[data-variant]').forEach(b=>b.onclick=()=>{ const v=vars[Number(b.dataset.variant)];
+   p.idea=v.plan.topic; p.duration=v.duration; p.ratio=v.ratio;
+   p.scenes=C.matchMaterials(v.plan.scenes,p.materials||[],{mode:'random',seed:Date.now()%100000});
+   if(p.scenes[0])p.scenes[0].dialogue=v.hook.replace(/^[^：]+：/,'')+' '+(p.scenes[0].dialogue||'');
+   saveProject(); studioTab='animate'; render(); toast('已套用變體，去睇樣片'); }); };
+ $('#ocInsertPause').onclick=()=>{ const ta=$('#ocTtsText');
+  ta.value=ta.value+'[pause:0.8]'; ta.focus(); };
+ $('#ocTtsTry').onclick=()=>{ const parsed=C.parseTtsPauses($('#ocTtsText').value);
+  $('#ocTtsInfo').textContent='停頓共 '+parsed.totalPause+' 秒，朗讀中…';
+  speakSegments(parsed.segments,prof.rate,prof.pitch,()=>{$('#ocTtsInfo').textContent='試聽完成，唔啱就改字或停頓再試。';}); };
+ $('#ocTtsFull').onclick=()=>{ const plan=C.ttsPreviewPlan(p.scenes);
+  $('#ocTtsInfo').textContent='完整試聽 '+plan.lines.length+' 句，約 '+plan.totalSeconds+' 秒…';
+  const segs=plan.lines.flatMap(l=>l.segments.length?l.segments:[{text:l.text,pauseAfter:.4}]);
+  speakSegments(segs,prof.rate,prof.pitch,()=>{$('#ocTtsInfo').textContent='完整試聽完成。';}); };
+ $('#ocTtsStop').onclick=()=>{try{speechSynthesis.cancel();}catch(e){} $('#ocTtsInfo').textContent='已停止。';};
+ $('#ocMatch').onclick=()=>{ if(!p.scenes.length)p.scenes=C.oneClickPlan(p.idea,{duration:p.duration,ratio:p.ratio}).scenes;
+  p.scenes=C.matchMaterials(p.scenes,p.materials||[],{mode:$('#ocMatchMode').value,
+   fit:$('#ocFit').value,transition:$('#ocTrans').value,seed:Date.now()%100000});
+  saveProject();
+  $('#ocMatchList').innerHTML=p.scenes.map(sc=>'<div class="why"><strong>第'+sc.index+'段</strong> 關鍵詞：'+
+   esc((sc.keywords||[]).join(' / '))+'<br><span class="small">'+esc(sc.clip.plain)+
+   ' · 片段 '+sc.clip.seconds+'秒（來源 '+sc.clip.sourceSeconds+'秒，速度 ×'+sc.clip.speed+'，'+sc.clip.fitZh+'，轉場 '+esc(sc.clip.transition)+'）</span></div>').join('');
+  toast('素材匹配完成'); };
+ $('#ocGolden').onclick=()=>{ const plan=C.goldenCopyChain($('#ocProduct').value.trim(),$('#ocAudience').value.trim());
+  p.scenes=plan.scenes; p.duration=16; p.idea='產品廣告：'+plan.product;
+  p.taskHistory=C.taskHistoryReducer(p.taskHistory,{type:'add',title:'黃金鏈路廣告：'+plan.product,kind:'golden'});
+  saveProject(); studioTab='script'; render(); toast(plan.plain); };
+ $('#ocSetExport').onclick=()=>downloadText('anistage-settings.json',
+  JSON.stringify(C.settingsExport(settings,p),null,2),'application/json');
+ $('#ocSetImport').onchange=()=>{ const f=$('#ocSetImport').files[0]; if(!f)return;
+  f.text().then(txt=>{ try{ const r=C.settingsImport(JSON.parse(txt));
+   if(!r.ok){$('#ocSetInfo').textContent=r.error;return;}
+   Object.assign(settings,r.settings); store.set('settings',settings);
+   if(r.project){if(r.project.style)p.style=r.project.style;
+    if(r.project.ratio)p.ratio=r.project.ratio;
+    if(r.project.subtitleStyle)p.subtitleStyle=r.project.subtitleStyle;}
+   saveProject(); render(); toast('設定已匯入（冇 Key，要用 AI 請喺 Key 中心重新輸入）');
+  }catch(e){$('#ocSetInfo').textContent='檔案格式唔啱。';} }); };
+ $('#ocHandoff').onclick=()=>downloadText('anistage-handoff.json',
+  JSON.stringify(C.handoffPack(p,settings),null,2),'application/json');
+ $('#ocCli').onclick=()=>downloadText('anistage-cli-handoff.txt',C.cliHandoffText(p));
 }
 
 

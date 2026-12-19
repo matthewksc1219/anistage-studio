@@ -39,6 +39,8 @@
 | manga-image-translator | 漫畫翻譯同排版 | GPL-3.0 | 6GB+／CPU 慢 | 進階 | 漫畫版多語輸出參考 | https://github.com/zyddnys/manga-image-translator |
 | edge-tts | 免費 TTS 聲線交接 | 以原項目為準（查） | CPU 即可 | 進階 | 多語配音交接 | https://github.com/rany2/edge-tts |
 
+| MoneyPrinterTurbo | 一鍵短片流水線模式參考（主題→劇本→素材→配音→字幕） | MIT | — | 入門 | 一鍵成片（借鑑模式唔抄碼） | https://github.com/harry0703/MoneyPrinterTurbo |
+
 ## 授權警示
 
 | 資源 | 用途 | 授權 | VRAM | 難度 | 對應功能 | 官方連結 |
@@ -46,6 +48,7 @@
 | ToonCrafter | 插幀動畫效果好，但 checkpoint 非商業 | ⚠️ checkpoint 非商業 | 12GB+ | 進階 | 只作研究參考 | https://github.com/Doubiiu/ToonCrafter |
 | HunyuanVideo | 騰訊影片模型，效果強 | ⚠️ 授權條款要查 | 24GB+ | 進階 | 只作參考 | https://github.com/Tencent/HunyuanVideo |
 | FLUX.1 dev | 生圖質素高 | ⚠️ dev 版非商業授權要查 | 12GB+（量化較低） | 進階 | 生圖參考 | https://github.com/black-forest-labs/flux |
+| MoneyPrinterTurboEasy | 免安裝／預設／黃金鏈路模式參考 | ⚠️ 無明確授權、exe 派發、共用內置 Key、廣告圖 | — | — | 只借鑑模式，唔抄碼唔下載唔叫用戶下載 | https://github.com/yl365/MoneyPrinterTurboEasy |
 | AGPL 項目（一般原則） | 網絡服務都要開源嘅強 copyleft | ⚠️ AGPL | — | — | 全站原則 | https://www.gnu.org/licenses/agpl-3.0.html |
 
 ## 整合方式

@@ -83,7 +83,7 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 2.4.1',C.VERSION==='2.4.1'&&ver.version==='2.4.1');
+ok('version is 2.5.0',C.VERSION==='2.5.0'&&ver.version==='2.5.0');
 ok('ad never visible adult',C.adVisible({audience:'adult'})===false);
 ok('ad never visible teen',C.adVisible({audience:'teen'})===false);
 ['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
@@ -629,6 +629,44 @@ ok('v24 ui wired',allJs.includes('tabTimeline2')&&allJs.includes('關鍵幀曲�
 
 
 ok('no ads policy',C.adVisible({})===false&&C.adVisible({audience:'adult'})===false&&allJs.includes('冇廣告版'));
+
+/* v2.5.0 MoneyPrinterTurbo 借鑑 */
+ok('oneclick steps plain',C.ONECLICK_STEPS.length===7&&C.ONECLICK_STEPS.every(x=>x.plain));
+ok('oneclick plan keywords',(()=>{const pl=C.oneClickPlan('香港海邊小朋友游水',{duration:60,ratio:'9:16'});
+ return pl.scenes.length>3&&pl.scenes[0].keywords.join(' ').includes('beach')&&pl.plain.includes('每步都可以改');})());
+ok('extract keywords fallback',C.extractKeywords('xyz','').length>=1&&C.extractKeywords('貓貓日常','').join(' ').includes('cat'));
+ok('batch variants differ',(()=>{const v=C.batchVariants('主題',4);
+ return v.length===4&&new Set(v.map(x=>x.hook)).size===4&&new Set(v.map(x=>x.ratio)).size>1;})());
+ok('task history reducer',(()=>{let h=C.taskHistoryReducer([],{type:'add',title:'a'});
+ h=C.taskHistoryReducer(h,{type:'add',title:'b'});return h.length===2&&h[0].title==='b'&&
+ C.taskHistoryReducer(h,{type:'clear'}).length===0;})());
+ok('subtitle styles preview',C.SUBTITLE_STYLES.length===5&&C.subtitleStyleCss('kids-round').includes('font-size')&&
+ C.wordHighlight('你好世界',.5).filter(w=>w.lit).length===2);
+ok('tts pauses parse',(()=>{const r=C.parseTtsPauses('你好[pause]世界[pause:2]再見');
+ return r.segments.length===3&&r.totalPause===2.6&&r.guide.includes('[pause]');})());
+ok('tts preview plan',C.ttsPreviewPlan([{index:1,dialogue:'旁白：大家好[pause:1]慢慢聽'}]).totalSeconds>1);
+ok('material match random/sequential',(()=>{const scenes=C.oneClickPlan('海邊',{duration:30}).scenes;
+ const mats=[{id:'m1',name:'beach ocean',kind:'video',tags:['beach'],source:'Pexels',license:'可商用',duration:10}];
+ const a=C.matchMaterials(scenes,mats,{mode:'random',seed:7,fit:'letterbox',transition:'滑入'});
+ const b=C.matchMaterials(scenes,[],{mode:'sequential'});
+ return a[0].material&&a[0].clip.fit==='letterbox'&&a[0].clip.speed>0&&
+ b[0].material===null&&b[0].clip.plain.includes('關鍵詞');})());
+ok('settings export no key',(()=>{const e=C.settingsExport({mode:'simple',apiKey:'sk-secret123456'},{title:'x',style:'flat-mg'});
+ return !JSON.stringify(e).includes('sk-secret')&&C.settingsImport(e).ok&&!C.settingsImport({}).ok;})());
+ok('handoff pack no key + cli',(()=>{const proj={title:'x',idea:'海邊',apiKey:'sk-secret123456',
+ scenes:[{index:1,seconds:5,action:'海邊',dialogue:'你好',subtitle:'你好'}],materials:[]};
+ const h=C.handoffPack(proj,{});return !JSON.stringify(h).includes('sk-secret')&&
+ h.scenes[0].keywords.length>=1&&C.cliHandoffText(proj).includes('ffmpeg');})());
+ok('preset profiles',C.PRESET_PROFILES.length===5&&C.presetProfile('elder-calm').rate<1);
+ok('golden copy chain',(()=>{const g=C.goldenCopyChain('水杯','你');
+ return g.chain.join('')==='吸引注意建立信任引導行動'&&g.scenes.length===3&&g.plain.includes('唔好作假');})());
+ok('easy risk note',C.EASY_RISK_NOTE.includes('共用')&&C.EASY_RISK_NOTE.includes('唔好下載'));
+ok('mpt comparison doc',(()=>{const d=fs.readFileSync(path.join(root,'docs/PRODUCT_COMPARISON.md'),'utf8');
+ return d.includes('MoneyPrinterTurbo')&&d.includes('MoneyPrinterTurboEasy');})());
+ok('v25 ui wired',allJs.includes('tabOneClick')&&allJs.includes('一鍵成片')&&allJs.includes('批量變體')&&
+ allJs.includes('字幕樣式庫')&&allJs.includes('素材自動匹配')&&allJs.includes('黃金鏈路'));
+ok('oneclick doc',fs.existsSync(path.join(root,'docs/ONE_CLICK.md')));
+
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

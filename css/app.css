@@ -26,7 +26,7 @@ body.focus .ad-slot,body.focus .decor{display:none!important}
  padding:9px 15px;font-size:.95em;cursor:pointer;min-height:44px}
 .topnav button[aria-current="page"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
 .top-tools{display:flex;gap:6px;align-items:center}
-select,input,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:11px 13px;min-height:48px}
+select,input,textarea{max-width:100%;font:inherit;color:var(--ink);background:var(--surface);border:1.5px solid var(--line);border-radius:12px;padding:11px 13px;min-height:48px}
 textarea{width:100%;min-height:84px;resize:vertical}
 input[type=text],input[type=password],input[type=number]{width:100%}
 main{max-width:1080px;margin:0 auto;padding:22px 16px 60px}

@@ -1,7 +1,7 @@
 /* AniStage Studio core — pure logic, testable in Node and browser. No network, no keys. */
 (function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(); else root.AniCore = factory(); })(typeof self !== 'undefined' ? self : this, function () {
 'use strict';
-const VERSION = '2.4.1';
+const VERSION = '2.5.0';
 const STYLES = [
  {id:'anime-film',zh:'日系動漫電影',en:'Anime Film',palette:['#2b4c7e','#f2a65a','#f7e8d0','#7fb3d5'],prompt:'Japanese anime film style, clean line art, cel shading with soft gradients, cinematic lighting, adult proportions',neg:'chibi, deformed hands, extra fingers, watermark, text'},
  {id:'picture-book',zh:'兒童繪本',en:'Children Picture Book',palette:['#7bc47f','#ffd93d','#fff6e5','#6ec6ca'],prompt:'warm children picture book illustration, rounded shapes, soft gouache, gentle colours',neg:'scary, dark horror, photorealistic, watermark'},
@@ -2301,5 +2301,173 @@ function outputTiers(){ return [
  {id:'hd',zh:'高清輸出',res:'1080p',watermark:'無水印',cost:'本機免費／AI 生成用自己 Key'},
  {id:'4k',zh:'4K 輸出',res:'2160p',watermark:'無水印',cost:'本機渲染慢；AI 生成按供應商收費'}]; }
 
-return {VERSION,EFFECT_CARDS,KEYFRAME_TRACKS,keyframeCurve,LOCAL_AI_MODELS,multitrackPlan,mcpProjectExport,outputTiers,KEY_GROUPS,KEY_SLOT_DEFAULT,KEY_SLOT_MAX,keySlotCount,keyRouteOrder,keyFallbackPlan,recommendedKeyCombo,MATERIAL_SOURCES,MATERIAL_NOTE,materialRecord,materialSearch,licenseLedger,highlightPlan,KIDS_CREATE_RULES,kidsCreatePlan,PET_VOICES,petVoicePlan,LIFE_TEMPLATES,lifeTemplatePlan,travelPlan,promoPlan,SUBTITLE_TRANSLATE_NOTE,oldPhotoPlan,seriesFollowPack,contentSafetyCheck,dataChartPlan,virtualPresenterPlan,CLOUD_BACKUP_STEPS,SFX_LIBRARY,SFX_SOURCES,voiceRoles,audioDescription,titleTagHelper,templatePack,templateUnpack,docToScenes,DOC_FORMAT_NOTE,pictureBookPages,bibleStoryPlan,branchGraph,interactiveHtml,memoryAlbumPlan,chromaKeyPixel,doodlePlan,upscalePlan,batchQueueReducer,publishReminder,dueReminders,TRANSITIONS,timelineTrim,timelineSplit,timelineSpeed,karaokeCues,coverVariants,whiteboardPlan,productAdPlan,shareEncode,shareDecode,SHARE_WARNING,PHOTO_MOTIONS,photoMotionPlan,narrationAlign,FESTIVALS,greetingPlan,comicPanels,comicSvg,VIDEO_API_PROVIDERS,videoApiRequest,MV_SECTIONS,parseLyrics,estimateBpmFromOnsets,energyProfile,mvSectionPlan,lyricCues,adjustLyricCue,buildMvSrt,mvStoryboard,MV_FREE_MUSIC_SOURCES,MV_COPYRIGHT_RULES,mvGuideSteps,adVisible,STORY_BG_QUESTIONS,emptyBackground,backgroundCard,extractStoryBackground,applyBackgroundToBible,PLATFORM_PRESETS,platformPlan,safeMarginAdvice,applyCameraStack,buildSlotPrompt,remakeTemplate,costButtonLabel,GUIDE_STEPS,guideProgress,SPECIAL_GUIDES,NOVICE_MISSIONS,missionProgress,episodeCountOptions,suggestEpisodeCountWithReason,resizeEpisodes,PLAIN_TERMS,plainify,recommendChoice,plainError,NOVICE_CHECKLIST,moveToTrash,restoreFromTrash,CAMERA_PRESETS,CAMERA_BODY_PRESETS,applyCameraPreset,identityCard,OSS_CATEGORIES,OPEN_SOURCE_RESOURCES,ossByCategory,ossWarnings,COMFY_WORKFLOWS,COMFY_PRESETS,comfyPickWorkflow,comfyAutoParams,comfyTranslateError,COMFY_MODEL_FOLDERS,comfyHealthCheck,comfyInstallerScript,comfyPlainStatus,comfyCloudFallbackAdvice,comfyWorkflowTemplate,fillComfyWorkflow,comfyParamsFromProject,inspectComfyWorkflow,comfyQueueReducer,parseComfySystemStats,comfyConnectionError,defaultStyleRecipe,freezeStyleBible,styleRecipeText,characterAnchors,anchorText,checkModelSwitch,selectGoldenReferences,QC_ITEMS,scoreShotQC,fixPromptForShot,retakeQueue,consistencyDashboard,GENERATION_STRATEGY,SHOT_SIZES,CAMERA_ANGLES,FOCAL_FEELS,COMPOSITIONS,LIGHTINGS,COLOR_TONES,sceneEmotion,rhythmData,colorScript,continuityRules,storyboardSuggestions,applyStoryboardSuggestion,moveShot,CHARACTER_SPEC_FIELDS,characterSpecScore,silhouetteCheck,childSafetyCheck,characterPromptPack,consistencyChecklist,REF_MODEL_GUIDE,buildReferencePack,COST_MODELS,estimateCostRange,PUBLISH_PLATFORMS,buildPublishPack,LANG_VERSIONS,langPreset,localizeText,spokenSeconds,deriveLanguageLines,checkLanguageLines,languageCues,buildSrtFromLines,buildVttFromLines,buildBilingualSrt,exportFileName,languageQcComplete,voicesForLang,buildLocalizePrompt,parseLocalizeResponse,languagePackManifest,REWRITE_MODES,estimateScriptDuration,rewriteSegmentsLocal,rewriteSegmentLocal,checkRewriteLocks,diffSegment,applyRewriteDecisions,pushScriptVersion,restoreScriptVersion,buildRewritePrompt,parseRewriteResponse,EP_STATUS,EP_STATUS_ZH,countChars,detectChapters,suggestEpisodes,splitSentences,splitUnits,chunkByTarget,chunkByCount,makeEpisodes,planEpisodes,splitAtOffsets,moveEpisode,mergeEpisodes,splitEpisode,episodeScriptSkeleton,affectedEpisodes,continuityCheck,seriesStats,buildSeriesCsv,buildSeriesScriptPack,buildSeriesPromptPack,exportSeriesJson,STYLES,FORMATS,estimate,splitShots,generateScript,styleById,expandRefs,assetByRef,shotPrompt,buildSrt,buildCsv,fmtSrtTime,guessProvider,PROVIDERS,TEMPLATES,parseEditCommand,stripSecrets,totalSeconds,clamp};
+
+/* v2.5.0 MoneyPrinterTurbo 借鑑（MIT，借鑑模式唔抄碼）：一鍵成片/批量變體/字幕樣式/TTS停頓/素材匹配/交接包 */
+const ONECLICK_STEPS=[
+ {id:'script',zh:'寫劇本',plain:'按主題自動寫好逐段旁白，唔啱可以逐句改。'},
+ {id:'keywords',zh:'搵素材關鍵詞',plain:'逐段自動抽搜尋字，俾素材庫搵畫面。'},
+ {id:'materials',zh:'配素材',plain:'自己素材庫有就自動配，冇就俾關鍵詞去免費來源下載。'},
+ {id:'voice',zh:'配音',plain:'瀏覽器本機朗讀免費試聽；想要靚聲用自己 Key 或錄自己聲。'},
+ {id:'subtitle',zh:'字幕',plain:'逐句字幕加樣式，逐字高亮跟住讀。'},
+ {id:'music',zh:'配樂',plain:'本機簡單配樂或自己有權用嘅音樂，音量自動壓低唔蓋人聲。'},
+ {id:'preview',zh:'出樣片',plain:'免費本機樣片先睇，滿意先出高清，唔浪費額度。'}];
+const KEYWORD_DICT=[['海邊','beach ocean'],['海','ocean sea'],['山','mountain'],['城市','city street'],
+ ['香港','hong kong city'],['學校','school classroom'],['小朋友','children playing'],['兒童','children'],
+ ['貓','cat'],['狗','dog'],['寵物','pet'],['食物','food cooking'],['煮飯','cooking kitchen'],
+ ['旅行','travel journey'],['飛機','airplane travel'],['火車','train'],['森林','forest nature'],
+ ['雨','rain'],['雪','snow winter'],['生日','birthday party'],['婚禮','wedding'],
+ ['運動','sports exercise'],['跑步','running'],['游水','swimming'],['音樂','music concert'],
+ ['讀書','reading book'],['工作','office work'],['家庭','family home'],['夜晚','night city lights'],
+ ['日出','sunrise'],['日落','sunset'],['太空','space stars'],['機械人','robot'],
+ ['聖經','bible church'],['教會','church'],['農場','farm'],['花','flowers garden']];
+function extractKeywords(text,topic){ const src=String(text||'')+' '+String(topic||'');
+ const hits=KEYWORD_DICT.filter(([zh])=>src.includes(zh)).map(([,en])=>en);
+ const en=(src.match(/[A-Za-z][A-Za-z ]{2,30}/g)||[]).map(x=>x.trim().toLowerCase()).slice(0,2);
+ const out=[...new Set([...hits,...en])].slice(0,3);
+ return out.length?out:['animation story background']; }
+function oneClickPlan(topic,opts){ const o=opts||{};
+ const duration=clamp(Number(o.duration)||60,15,600);
+ const ratio=o.ratio||'9:16';
+ const proj={idea:cleanIdea(topic)||'一個小角色嘅一日',duration,ratio,
+  style:o.style||'flat-mg',voiceLang:o.voiceLang||'yue',
+  characters:o.characters||[{name:'主角'}]};
+ const gen=generateScript(proj);
+ const scenes=gen.scenes.map(sc=>({...sc,
+  keywords:extractKeywords(sc.action+' '+sc.dialogue,topic),
+  material:null,clip:null}));
+ return {topic:proj.idea,duration,ratio,style:proj.style,steps:ONECLICK_STEPS,
+  scenes,subtitleStyle:o.subtitleStyle||'bold-yellow',
+  music:o.music||'本機輕快配樂（自動壓低唔蓋人聲）',
+  plain:'一鍵成片：輸入主題，系統逐步寫劇本、配素材、配音、字幕、配樂、出樣片；每步都可以改，唔使識術語。素材要自己有權用，唔好用未授權片段公開發布。'}; }
+const VARIANT_HOOKS=['問題開場：你有冇試過……','數字開場：3 個你唔知嘅事','故事開場：嗰一日，主角……',
+ '對比開場：以前同而家','懸念開場：最後一刻先知答案','共鳴開場：係咪好似你？'];
+const VARIANT_PLATFORMS=[{id:'shorts',zh:'Shorts/Reels/TikTok',ratio:'9:16',duration:45},
+ {id:'youtube',zh:'YouTube',ratio:'16:9',duration:120},
+ {id:'xiaohongshu',zh:'小紅書',ratio:'3:4',duration:60},
+ {id:'facebook',zh:'Facebook',ratio:'1:1',duration:60}];
+function batchVariants(topic,count,opts){ const n=clamp(Number(count)||3,1,12);
+ const base=(opts&&opts.duration)||60;
+ return Array.from({length:n},(_,i)=>{ const pf=VARIANT_PLATFORMS[i%VARIANT_PLATFORMS.length];
+  const duration=i===0?base:pf.duration;
+  return {id:'v'+(i+1),title:String(topic||'主題').slice(0,30)+'（變體 '+(i+1)+'）',
+   hook:VARIANT_HOOKS[i%VARIANT_HOOKS.length],platform:pf.zh,ratio:pf.ratio,duration,
+   plan:oneClickPlan(topic,{duration,ratio:pf.ratio,style:opts&&opts.style})}; }); }
+function taskHistoryReducer(history,action){ const h=(history||[]).map(x=>({...x}));
+ if(action.type==='add')h.unshift({id:'t'+Date.now()+'-'+h.length,title:action.title||'未命名任務',
+  kind:action.kind||'oneclick',status:action.status||'完成',at:action.at||new Date().toISOString(),
+  detail:action.detail||''});
+ if(action.type==='remove')return h.filter(x=>x.id!==action.id);
+ if(action.type==='clear')return [];
+ return h.slice(0,50); }
+const SUBTITLE_STYLES=[
+ {id:'bold-yellow',zh:'粗體黃字黑邊',font:'"Noto Sans TC",sans-serif',size:34,color:'#ffe600',stroke:'#000',strokeWidth:6,bg:'transparent',highlight:'#ff7a00'},
+ {id:'clean-white',zh:'清爽白字',font:'"Noto Sans TC",sans-serif',size:30,color:'#ffffff',stroke:'#222',strokeWidth:4,bg:'rgba(0,0,0,.45)',highlight:'#7ee0ff'},
+ {id:'kids-round',zh:'兒童圓體大字',font:'"Baloo","Noto Sans TC",sans-serif',size:40,color:'#fff',stroke:'#e5533d',strokeWidth:7,bg:'transparent',highlight:'#ffd23f'},
+ {id:'serif-elegant',zh:'優雅襯線',font:'"Noto Serif TC",serif',size:30,color:'#fff8e7',stroke:'#333',strokeWidth:3,bg:'rgba(0,0,0,.35)',highlight:'#ffb020'},
+ {id:'neon',zh:'霓虹夜市',font:'"Noto Sans TC",sans-serif',size:32,color:'#00ffd5',stroke:'#12002e',strokeWidth:5,bg:'transparent',highlight:'#ff2ea6'}];
+function subtitleStyleById(id){ return SUBTITLE_STYLES.find(s=>s.id===id)||SUBTITLE_STYLES[0]; }
+function subtitleStyleCss(id){ const s=subtitleStyleById(id);
+ return 'font-family:'+s.font+';font-size:'+s.size+'px;font-weight:800;color:'+s.color+
+  ';-webkit-text-stroke:'+Math.max(1,Math.round(s.strokeWidth/3))+'px '+s.stroke+
+  ';text-shadow:2px 2px 0 '+s.stroke+',-1px -1px 0 '+s.stroke+
+  ';background:'+s.bg+';padding:4px 12px;border-radius:10px;line-height:1.35;text-align:center'; }
+function wordHighlight(text,progress){ const chars=[...String(text||'')];
+ const lit=Math.round(clamp(Number(progress)||0,0,1)*chars.length);
+ return chars.map((ch,i)=>({ch,lit:i<lit})); }
+function parseTtsPauses(text){ const src=String(text||'');
+ const parts=src.split(/\[pause(?::([\d.]+))?\]/i);
+ const segments=[]; let totalPause=0;
+ for(let i=0;i<parts.length;i+=2){ const t=(parts[i]||'').trim();
+  const pause=i+1<parts.length?clamp(Number(parts[i+1])||0.6,0.1,5):0;
+  if(t||pause){segments.push({text:t,pauseAfter:pause}); totalPause+=pause;} }
+ return {segments,totalPause:Math.round(totalPause*10)/10,
+  plainText:segments.map(s=>s.text).join(' '),
+  guide:'喺想停頓嘅地方打 [pause]（預設停 0.6 秒）或者 [pause:1.5]（停 1.5 秒），朗讀會跟住停，字幕時間自動計埋。'}; }
+function ttsPreviewPlan(scenes){ const lines=(scenes||[]).map(sc=>{
+  const raw=String(sc.dialogue||sc.subtitle||'').replace(/^[^：:]{1,12}[：:]/,'');
+  const parsed=parseTtsPauses(raw);
+  const speakSec=Math.max(1,Math.round(parsed.plainText.length/4.5*10)/10);
+  return {index:sc.index,text:raw,segments:parsed.segments,
+   estSeconds:Math.round((speakSec+parsed.totalPause)*10)/10}; }).filter(l=>l.text);
+ return {lines,totalSeconds:Math.round(lines.reduce((a,l)=>a+l.estSeconds,0)*10)/10,
+  plain:'完整試聽：逐句朗讀連停頓，唔啱就改劇本或加 [pause] 再試。'}; }
+function seededShuffle(list,seed){ const arr=(list||[]).slice(); let s=Number(seed)||42;
+ const rnd=()=>{s=(s*1103515245+12345)%2147483648;return s/2147483648;};
+ for(let i=arr.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}
+ return arr; }
+function matchMaterials(scenes,materials,opts){ const o=opts||{};
+ const mode=o.mode==='sequential'?'sequential':'random';
+ const fit=o.fit==='letterbox'?'letterbox':'fill';
+ const transition=o.transition||'淡入淡出';
+ const pool=(materials||[]).filter(m=>['video','image'].includes(m.kind));
+ const ordered=mode==='random'?seededShuffle(pool,o.seed):pool.slice();
+ return (scenes||[]).map((sc,i)=>{
+  const keywords=sc.keywords||extractKeywords(sc.action+' '+sc.dialogue,'');
+  const scored=ordered.map(m=>({m,score:keywords.reduce((a,k)=>
+   a+((m.name+' '+(m.tags||[]).join(' ')).toLowerCase()
+    .split(/\s+/).some(w=>k.toLowerCase().includes(w)&&w.length>2)?1:0),0)}))
+   .sort((a,b)=>b.score-a.score);
+  const pick=scored.length&&scored[0].score>0?scored[0].m:
+   (ordered.length?ordered[i%ordered.length]:null);
+  const clipDur=pick?clamp(Number(pick.duration)||sc.seconds,1,120):sc.seconds;
+  const speed=Math.round(clamp(clipDur/Math.max(1,sc.seconds),0.5,2)*100)/100;
+  return {...sc,keywords,material:pick?{id:pick.id,name:pick.name,source:pick.source,license:pick.license}:null,
+   clip:{seconds:sc.seconds,sourceSeconds:clipDur,speed,transition,fit,
+    fitZh:fit==='fill'?'裁切填滿畫面':'留邊唔裁切',
+    plain:pick?('用「'+pick.name+'」，'+(fit==='fill'?'裁切填滿':'留邊')+'，速度 ×'+speed+'，轉場「'+transition+'」')
+     :('未有自己素材：去素材庫用關鍵詞「'+keywords.join(' / ')+'」搵免費授權片段下載匯入。')}}; }); }
+function settingsExport(settings,project){ const clean=stripSecrets(JSON.parse(JSON.stringify(
+ {settings:settings||{},project:project?{title:project.title,style:project.style,
+  ratio:project.ratio,duration:project.duration,subtitleStyle:project.subtitleStyle}:null})));
+ return {kind:'anistage-settings',version:VERSION,...clean,
+  plain:'設定檔案唔含任何 Key，可以傳去另一部裝置匯入；Key 要喺嗰部裝置重新輸入。'}; }
+function settingsImport(obj){ if(!obj||obj.kind!=='anistage-settings')
+  return {ok:false,error:'唔係逐幀工坊設定檔案。'};
+ const clean=stripSecrets(obj);
+ return {ok:true,settings:clean.settings||{},project:clean.project||null}; }
+function handoffPack(project,settings){ const clean=stripSecrets(JSON.parse(JSON.stringify(project||{})));
+ delete clean.mv;
+ const scenes=(clean.scenes||[]).map(sc=>({index:sc.index,seconds:sc.seconds,
+  action:sc.action,dialogue:sc.dialogue,subtitle:sc.subtitle,
+  keywords:sc.keywords||extractKeywords(sc.action+' '+sc.dialogue,clean.idea),
+  material:sc.material||null,clip:sc.clip||null}));
+ return {format:'anistage-handoff',version:VERSION,
+  title:clean.title||'未命名',ratio:clean.ratio||'9:16',duration:clean.duration||60,
+  style:clean.style,subtitleStyle:clean.subtitleStyle||'bold-yellow',
+  settings:settingsExport(settings||{},clean).settings,scenes,
+  licenseLedger:licenseLedger(clean),
+  instructions:'俾用戶自己 Agent／桌面工具接力：按 scenes 逐段生成或剪輯，keywords 係素材搜尋字，clip 係時長/速度/轉場/裁切。唔含 Key；素材授權見 licenseLedger，發布前逐項核對。'}; }
+function cliHandoffText(project){ const pack=handoffPack(project,{});
+ const lines=['# 逐幀工坊 CLI 交接（俾自己桌面工具／Agent 用，唔含 Key）',
+  '# 1. 將 anistage-handoff.json 放喺工作資料夾',
+  '# 2. 逐段按 keywords 搵自己有權用嘅素材，按 clip.seconds 裁切、clip.speed 調速',
+  '# 3. 用 FFmpeg 合併（範例，自己改路徑）：',
+  'ffmpeg -f concat -safe 0 -i clips.txt -c:v libx264 -c:a aac output.mp4',
+  '# 分鏡清單：'];
+ pack.scenes.forEach(sc=>lines.push('# 第'+sc.index+'段 '+sc.seconds+'秒 關鍵詞:'+
+  sc.keywords.join(',')+' 字幕:'+String(sc.subtitle||sc.dialogue||'').slice(0,40)));
+ lines.push('# 素材授權逐項核對先發布；唔好用未授權片段。');
+ return lines.join('\n'); }
+
+
+/* MoneyPrinterTurboEasy 借鑑（無明確授權，唔抄碼唔下載 exe）：免安裝即用/參數預設/文案黃金鏈路 */
+const PRESET_PROFILES=[
+ {id:'kids-story',zh:'兒童故事',rate:0.9,pitch:1.15,ratio:'16:9',subtitleStyle:'kids-round',plain:'慢啲、聲線活潑、大字幕，小朋友跟到。'},
+ {id:'shorts-fast',zh:'短片快節奏',rate:1.15,pitch:1.0,ratio:'9:16',subtitleStyle:'bold-yellow',plain:'語速快、直版、粗體黃字，手機碌到都停低睇。'},
+ {id:'elder-calm',zh:'長者慢讀',rate:0.8,pitch:0.95,ratio:'16:9',subtitleStyle:'clean-white',plain:'慢慢讀、大字、橫版電視睇。'},
+ {id:'product-ad',zh:'產品廣告',rate:1.05,pitch:1.0,ratio:'9:16',subtitleStyle:'bold-yellow',plain:'頭三秒鈎子、賣點逐項、結尾行動呼籲。'},
+ {id:'church-teach',zh:'教會教學',rate:0.92,pitch:1.0,ratio:'16:9',subtitleStyle:'serif-elegant',plain:'溫和語速、優雅字幕、投影大畫面，零廣告。'}];
+function presetProfile(id){ return PRESET_PROFILES.find(x=>x.id===id)||PRESET_PROFILES[1]; }
+function goldenCopyChain(product,audience){ const name=String(product||'產品').slice(0,30);
+ const who=String(audience||'你').slice(0,20);
+ return {product:name,chain:['吸引注意','建立信任','引導行動'],
+  scenes:[
+   {index:1,beat:'吸引注意',action:'大字問題加產品特寫，頭三秒鈎住',dialogue:who+'，係咪成日遇到呢個煩惱？[pause:0.4]睇下'+name+'點幫你。',subtitle:'係咪成日遇到呢個煩惱？',seconds:4,shotSize:'近景',camera:'急推近',speed:'快',sfx:'叮一聲',assetRefs:[],review:'pending',lipSync:true},
+   {index:2,beat:'建立信任',action:'真實使用畫面加用家心聲，唔誇大',dialogue:'好多用家用完都話方便咗。[pause]資料同效果以真實為準，唔好誇大承諾。',subtitle:'真實用家，唔誇大',seconds:8,shotSize:'中景',camera:'跟拍',speed:'慢',sfx:'',assetRefs:[],review:'pending',lipSync:true},
+   {index:3,beat:'引導行動',action:'產品定格加連結提示',dialogue:'㩒下面連結了解更多，啱先買，唔啱唔使勉強。',subtitle:'㩒連結了解更多',seconds:4,shotSize:'近景',camera:'靜止',speed:'慢',sfx:'',assetRefs:[],review:'pending',lipSync:true}],
+  plain:'文案黃金鏈路：吸引注意→建立信任→引導行動。信任段唔好作假見證、唔好保證效果；價格優惠要真實。'}; }
+const EASY_RISK_NOTE='唔好下載來源不明 exe：可能夾帶廣告、惡意程式或共用內置 Key（限速、封號、安全風險，Key 唔係你嘅隨時失效）。逐幀工坊開連結即用、唔使安裝，用戶自己 Key 只存自己裝置。';
+
+
+return {VERSION,PRESET_PROFILES,presetProfile,goldenCopyChain,EASY_RISK_NOTE,ONECLICK_STEPS,extractKeywords,oneClickPlan,VARIANT_HOOKS,VARIANT_PLATFORMS,batchVariants,taskHistoryReducer,SUBTITLE_STYLES,subtitleStyleById,subtitleStyleCss,wordHighlight,parseTtsPauses,ttsPreviewPlan,seededShuffle,matchMaterials,settingsExport,settingsImport,handoffPack,cliHandoffText,EFFECT_CARDS,KEYFRAME_TRACKS,keyframeCurve,LOCAL_AI_MODELS,multitrackPlan,mcpProjectExport,outputTiers,KEY_GROUPS,KEY_SLOT_DEFAULT,KEY_SLOT_MAX,keySlotCount,keyRouteOrder,keyFallbackPlan,recommendedKeyCombo,MATERIAL_SOURCES,MATERIAL_NOTE,materialRecord,materialSearch,licenseLedger,highlightPlan,KIDS_CREATE_RULES,kidsCreatePlan,PET_VOICES,petVoicePlan,LIFE_TEMPLATES,lifeTemplatePlan,travelPlan,promoPlan,SUBTITLE_TRANSLATE_NOTE,oldPhotoPlan,seriesFollowPack,contentSafetyCheck,dataChartPlan,virtualPresenterPlan,CLOUD_BACKUP_STEPS,SFX_LIBRARY,SFX_SOURCES,voiceRoles,audioDescription,titleTagHelper,templatePack,templateUnpack,docToScenes,DOC_FORMAT_NOTE,pictureBookPages,bibleStoryPlan,branchGraph,interactiveHtml,memoryAlbumPlan,chromaKeyPixel,doodlePlan,upscalePlan,batchQueueReducer,publishReminder,dueReminders,TRANSITIONS,timelineTrim,timelineSplit,timelineSpeed,karaokeCues,coverVariants,whiteboardPlan,productAdPlan,shareEncode,shareDecode,SHARE_WARNING,PHOTO_MOTIONS,photoMotionPlan,narrationAlign,FESTIVALS,greetingPlan,comicPanels,comicSvg,VIDEO_API_PROVIDERS,videoApiRequest,MV_SECTIONS,parseLyrics,estimateBpmFromOnsets,energyProfile,mvSectionPlan,lyricCues,adjustLyricCue,buildMvSrt,mvStoryboard,MV_FREE_MUSIC_SOURCES,MV_COPYRIGHT_RULES,mvGuideSteps,adVisible,STORY_BG_QUESTIONS,emptyBackground,backgroundCard,extractStoryBackground,applyBackgroundToBible,PLATFORM_PRESETS,platformPlan,safeMarginAdvice,applyCameraStack,buildSlotPrompt,remakeTemplate,costButtonLabel,GUIDE_STEPS,guideProgress,SPECIAL_GUIDES,NOVICE_MISSIONS,missionProgress,episodeCountOptions,suggestEpisodeCountWithReason,resizeEpisodes,PLAIN_TERMS,plainify,recommendChoice,plainError,NOVICE_CHECKLIST,moveToTrash,restoreFromTrash,CAMERA_PRESETS,CAMERA_BODY_PRESETS,applyCameraPreset,identityCard,OSS_CATEGORIES,OPEN_SOURCE_RESOURCES,ossByCategory,ossWarnings,COMFY_WORKFLOWS,COMFY_PRESETS,comfyPickWorkflow,comfyAutoParams,comfyTranslateError,COMFY_MODEL_FOLDERS,comfyHealthCheck,comfyInstallerScript,comfyPlainStatus,comfyCloudFallbackAdvice,comfyWorkflowTemplate,fillComfyWorkflow,comfyParamsFromProject,inspectComfyWorkflow,comfyQueueReducer,parseComfySystemStats,comfyConnectionError,defaultStyleRecipe,freezeStyleBible,styleRecipeText,characterAnchors,anchorText,checkModelSwitch,selectGoldenReferences,QC_ITEMS,scoreShotQC,fixPromptForShot,retakeQueue,consistencyDashboard,GENERATION_STRATEGY,SHOT_SIZES,CAMERA_ANGLES,FOCAL_FEELS,COMPOSITIONS,LIGHTINGS,COLOR_TONES,sceneEmotion,rhythmData,colorScript,continuityRules,storyboardSuggestions,applyStoryboardSuggestion,moveShot,CHARACTER_SPEC_FIELDS,characterSpecScore,silhouetteCheck,childSafetyCheck,characterPromptPack,consistencyChecklist,REF_MODEL_GUIDE,buildReferencePack,COST_MODELS,estimateCostRange,PUBLISH_PLATFORMS,buildPublishPack,LANG_VERSIONS,langPreset,localizeText,spokenSeconds,deriveLanguageLines,checkLanguageLines,languageCues,buildSrtFromLines,buildVttFromLines,buildBilingualSrt,exportFileName,languageQcComplete,voicesForLang,buildLocalizePrompt,parseLocalizeResponse,languagePackManifest,REWRITE_MODES,estimateScriptDuration,rewriteSegmentsLocal,rewriteSegmentLocal,checkRewriteLocks,diffSegment,applyRewriteDecisions,pushScriptVersion,restoreScriptVersion,buildRewritePrompt,parseRewriteResponse,EP_STATUS,EP_STATUS_ZH,countChars,detectChapters,suggestEpisodes,splitSentences,splitUnits,chunkByTarget,chunkByCount,makeEpisodes,planEpisodes,splitAtOffsets,moveEpisode,mergeEpisodes,splitEpisode,episodeScriptSkeleton,affectedEpisodes,continuityCheck,seriesStats,buildSeriesCsv,buildSeriesScriptPack,buildSeriesPromptPack,exportSeriesJson,STYLES,FORMATS,estimate,splitShots,generateScript,styleById,expandRefs,assetByRef,shotPrompt,buildSrt,buildCsv,fmtSrtTime,guessProvider,PROVIDERS,TEMPLATES,parseEditCommand,stripSecrets,totalSeconds,clamp};
 });

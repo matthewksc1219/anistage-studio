@@ -5,6 +5,7 @@
 [繁體中文](README.md) · [English](README.en.md)
 
 ## 名称候选（工作名）
+- **一键成片（v2.5.0）**：输入主题自动剧本→素材关键词匹配→配音→字幕→配乐→样片；批量变体、字幕样式库、TTS `[pause]` 停顿、参数预设、文案黄金链路、设置导入导出（剔 Key）与 API／CLI 交接包。借鉴 MoneyPrinterTurbo（MIT）模式不抄码；不用共用 Key、不下载来源不明 exe。详见 `docs/ONE_CLICK.md`。
 - **推荐：逐帧工坊 AniStage Studio**；候选：帧心动画 FrameHeart Studio、镜头小工坊 ShotCraft HK。商标／域名／社交账号未查，公开采用前要查。
 
 ## 特点

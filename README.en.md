@@ -5,6 +5,7 @@ A free public AI animation platform. No account needed; AI features use your own
 [繁體中文](README.md) · [简体中文](README.zh-CN.md)
 
 ## Name candidates (working name)
+- **One-Click Video (v2.5.0)**: topic → script → keyword material matching → voice → subtitles → music → local preview, plain-language step progress, every step editable; batch variants + task history, subtitle style library with word highlight, TTS `[pause]` tags, one-tap parameter presets, golden copy-chain template, settings import/export (keys stripped) and API/CLI handoff pack. Patterns inspired by MoneyPrinterTurbo (MIT), no code copied; no shared keys, no unknown exe downloads. See `docs/ONE_CLICK.md`.
 - **Recommended: 逐幀工坊 AniStage Studio**; alternatives: FrameHeart Studio, ShotCraft HK. Trademark/domain/social handles not yet checked — check before public adoption.
 
 ## Features
