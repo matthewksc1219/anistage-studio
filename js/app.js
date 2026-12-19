@@ -592,7 +592,7 @@ function bindGuideBar(p){
 function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=project;
  const tabs=[...(p.kind==='series'?[['series',t('tabSeries')],['bible',t('tabBible')]]:[]),
   ['script',t('tabScript')],['rewrite',t('tabRewrite')],['assets',t('tabAssets')],['character',t('tabCharacter')],['consistency',t('tabConsistency')],['comfy',t('tabComfy')],['resources',t('tabResources')],['board',t('tabBoard')],['frames',t('tabFrames')],
-  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['export',t('tabExport')],['flow',t('tabFlow')]];
+  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['export',t('tabExport')],['flow',t('tabFlow')]];
  el.innerHTML=`<div class="card" style="margin-top:0">
   <div class="shot-head"><h2 style="margin:0">${esc(p.title||'未命名動畫')}${p.sample?` <span class="badge warm">${t('sampleTag')}</span>`:''}</h2>
   <span class="badge">${p.kind==='series'?'📚 '+((p.series&&p.series.episodes)||[]).length+' '+t('episodesUnit')+' · ':''}${p.duration}${t('seconds')}${p.kind==='series'?'/集':''} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)} · ${p.scenes.length} ${t('shotsUnit')}</span></div>
@@ -614,7 +614,7 @@ function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=pr
  $('#nlApply').onclick=applyNlEdit;
  $('#nlInput').addEventListener('keydown',e=>{if(e.key==='Enter')applyNlEdit();});
  ({series:tabSeries,bible:tabBible,script:tabScript,rewrite:tabRewrite,assets:tabAssets,character:tabCharacter,consistency:tabConsistency,comfy:tabComfy,resources:tabResources,board:tabBoard,frames:tabFrames,animate:tabAnimate,
-   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
+   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
 }
 function applyNlEdit(){ const cmd=$('#nlInput').value.trim(); if(!cmd)return;
  const r=C.parseEditCommand(cmd,project); const box=$('#nlResult');
@@ -2417,6 +2417,72 @@ function tabCreate(el){ const p=project; let photoUrl='';
      ('⚠️ 供應商回覆 '+res.status+'：'+txt+'。'+req.fallback);
    }catch(e){ $('#crApiStatus').textContent='⚠️ 連唔到供應商：'+e.message+'。'+req.fallback; }
   }); };
+}
+
+
+function tabEdit(el){ const p=project;
+ el.innerHTML=`<div class="card"><h2>✂️ ${t('editTitle')}</h2><p class="muted">${t('editNote')}</p>
+ <details open><summary><strong>🎞 時間軸剪輯（修剪／分割／轉場／變速／卡拉OK字）</strong></summary>
+ <div class="timeline">${p.scenes.map((s,i)=>'<div><strong>鏡 '+s.index+'</strong> '+esc(s.beat||'')+
+  ' · <input type="number" step="0.5" min="1" value="'+s.seconds+'" data-trim="'+i+'" style="width:70px"> 秒 '+
+  '<button class="btn small secondary" data-split="'+i+'">分割</button> '+
+  '<select data-speed="'+i+'"><option value="0.5">慢一半</option><option value="1" selected>原速</option><option value="2">快一倍</option></select> '+
+  '<select data-trans="'+i+'">'+C.TRANSITIONS.map(tr=>'<option value="'+tr[0]+'"'+(s.transition===tr[0]?' selected':'')+'>'+tr[1]+'</option>').join('')+'</select>'+
+  '<br><span class="small muted">'+esc(s.subtitle||s.dialogue||'')+'</span></div>').join('')}</div>
+ <button class="btn small" id="edKaraoke">⬇ 逐字卡拉OK字幕</button></details>
+ <details><summary><strong>🖼 封面 A/B/C 三款</strong></summary>
+ <div class="choice-grid">${C.coverVariants(p.title,p.idea).map(v=>'<div class="choice"><span class="badge">'+v.id+' · '+v.zh+'</span><strong>'+esc(v.title)+'</strong><span class="muted">'+esc(v.sub)+'<br>'+esc(v.layout)+' · '+esc(v.palette)+'</span></div>').join('')}</div>
+ <p class="small muted">三款唔同風格，揀一款用，或者逐款試邊款多人㩒。</p></details>
+ <details><summary><strong>🧑‍🏫 教學講解白板模式</strong></summary>
+ <label class="field"><span>教學主題</span><input type="text" id="edTopic" placeholder="例如：點樣分辨真假新聞"></label>
+ <label class="field"><span>重點（一行一點，最多六點）</span><textarea id="edPoints" placeholder="睇來源&#10;查日期&#10;對照其他報道"></textarea></label>
+ <button class="btn" id="edWhiteboard">一撳出白板講解分鏡</button></details>
+ <details><summary><strong>🛍 產品廣告模式</strong></summary>
+ <div class="two"><label class="field"><span>產品名</span><input type="text" id="edProduct"></label>
+ <label class="field"><span>價錢 HK$（可留空）</span><input type="number" id="edPrice"></label></div>
+ <label class="field"><span>賣點一句</span><input type="text" id="edSelling" placeholder="例如：三秒搞掂，唔使工具"></label>
+ <button class="btn" id="edAd">一撳出廣告分鏡（直版）</button>
+ <p class="small muted">${esc(C.productAdPlan('x').disclosure)}</p></details>
+ <details><summary><strong>🤝 協作分享（連結／檔案）</strong></summary>
+ <div class="why">${esc(C.SHARE_WARNING)}</div>
+ <div class="row"><button class="btn" id="edShareLink">產生分享連結</button>
+ <button class="btn secondary" id="edShareFile">⬇ 項目檔案</button></div>
+ <label class="field"><span>貼上對方俾你嘅分享連結／代碼</span><textarea id="edShareIn"></textarea></label>
+ <button class="btn secondary" id="edShareOpen">開啟分享項目</button>
+ <div id="edShareBox" class="small"></div></details></div>${adSlot()}`;
+ bindAd();
+ const rerender=()=>{saveProject();render();};
+ $$('[data-trim]').forEach(inp=>inp.onchange=()=>{p.scenes=C.timelineTrim(p.scenes,Number(inp.dataset.trim),Number(inp.value));rerender();});
+ $$('[data-split]').forEach(b=>b.onclick=()=>{p.scenes=C.timelineSplit(p.scenes,Number(b.dataset.split));rerender();});
+ $$('[data-speed]').forEach(sel=>sel.onchange=()=>{p.scenes=C.timelineSpeed(p.scenes,Number(sel.dataset.speed),Number(sel.value));rerender();});
+ $$('[data-trans]').forEach(sel=>sel.onchange=()=>{p.scenes[Number(sel.dataset.trans)].transition=sel.value;saveProject();toast('轉場已設定');});
+ $('#edKaraoke').onclick=()=>{ let t0=0; const lines=[];
+  p.scenes.forEach(s=>{ C.karaokeCues(s.subtitle||s.dialogue||'',t0,t0+s.seconds)
+   .forEach(c=>lines.push(c.start+'-'+c.end+' '+c.char)); t0+=s.seconds; });
+  downloadText((p.title||'anistage')+'-karaoke.txt',lines.join('\n')); };
+ $('#edWhiteboard').onclick=()=>{ const plan=C.whiteboardPlan($('#edTopic').value,
+   $('#edPoints').value.split('\n').map(x=>x.trim()).filter(Boolean));
+  p.ratio=plan.ratio; p.title=plan.topic;
+  p.scenes=plan.scenes.map((s,i)=>({index:i+1,beat:s.beat,action:s.action,dialogue:s.subtitle,
+   subtitle:s.subtitle,seconds:s.seconds,shotSize:'中景',camera:'靜止',speed:'慢',sfx:'',assetRefs:[],review:'pending'}));
+  saveProject(); studioTab='animate'; render(); toast(plan.plain); };
+ $('#edAd').onclick=()=>{ const plan=C.productAdPlan($('#edProduct').value,$('#edSelling').value,$('#edPrice').value);
+  p.ratio=plan.ratio; p.title=plan.product+'廣告';
+  p.scenes=plan.scenes.map((s,i)=>({index:i+1,beat:s.beat,action:s.action,dialogue:s.subtitle,
+   subtitle:s.subtitle,seconds:s.seconds,shotSize:'近景',camera:'推近',speed:'快',sfx:'',assetRefs:[],review:'pending'}));
+  saveProject(); studioTab='animate'; render(); toast(plan.disclosure); };
+ $('#edShareLink').onclick=()=>{ const code=C.shareEncode(p);
+  const link=location.origin+location.pathname+'#share='+code;
+  $('#edShareBox').innerHTML='<label class="field"><span>分享連結（連結即權限，唔好公開貼）</span>'+
+   '<textarea readonly onclick="this.select()">'+esc(link)+'</textarea></label>'; };
+ $('#edShareFile').onclick=()=>downloadText((p.title||'anistage')+'-project.json',
+  JSON.stringify(C.stripSecrets(p),null,2),'application/json');
+ $('#edShareOpen').onclick=()=>{ const raw=$('#edShareIn').value.trim();
+  const code=raw.includes('#share=')?raw.split('#share=')[1]:raw;
+  const r=C.shareDecode(code);
+  if(!r.ok){toast(r.error);return;}
+  project=Object.assign(defaultDraft(),r.project); project.id='p'+Date.now();
+  saveProject(); render(); toast('已開啟分享項目（唔含 Key）'); };
 }
 
 function tabVoice(el){ const p=project; let t=0;

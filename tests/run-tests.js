@@ -83,7 +83,7 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 1.4.0',C.VERSION==='1.4.0'&&ver.version==='1.4.0');
+ok('version is 1.5.0',C.VERSION==='1.5.0'&&ver.version==='1.5.0');
 ok('ad visible adult free',C.adVisible({audience:'adult'})===true);
 ok('ad visible teen (non-personalised note in UI)',C.adVisible({audience:'teen'})===true);
 ['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
@@ -526,6 +526,17 @@ ok('greeting whatsapp',C.greetingPlan('birthday','婆婆','身體健康').width=
 ok('comic panels+svg',C.comicPanels([{index:1,action:'行路',dialogue:'你好',beat:'開場'}],4)[0].panels[0].bubble==='你好'&&C.comicSvg({caption:'開場',bubble:'你好',action:'行路'},800,600).includes('<svg'));
 ok('video api request',C.videoApiRequest('fal',{seconds:5},'run').url.includes('fal.run')&&C.videoApiRequest('replicate',{seconds:5},'run').costWarning.includes('花錢')&&C.videoApiRequest('fal',{seconds:5},'run').fallback.includes('交接包'));
 ok('v14 ui wired',allJs.includes('tabCreate')&&allJs.includes('getUserMedia')&&allJs.includes('賀卡動畫')&&allJs.includes('漫畫模式'));
+
+
+/* v1.5.0 */
+ok('timeline trim/split/speed',C.timelineTrim([{seconds:5}],0,3)[0].seconds===3&&C.timelineSplit([{seconds:6,action:'a'}],0).length===2&&C.timelineSpeed([{seconds:6}],0,2)[0].seconds===3);
+ok('karaoke cues',C.karaokeCues('你好嗎',0,3).length===3&&C.karaokeCues('你好',0,2)[1].start===1);
+ok('cover abc',C.coverVariants('小鴨','怕水').length===3);
+ok('whiteboard plan',C.whiteboardPlan('真假新聞',['睇來源','查日期']).scenes.length===4);
+ok('product ad disclosure',C.productAdPlan('水壺','輕',99).disclosure.includes('標示'));
+ok('share roundtrip no key',(()=>{const code=C.shareEncode({title:'測試',apiKey:'sk-secret123456'});const r=C.shareDecode(code);return r.ok&&r.project.title==='測試'&&!JSON.stringify(r.project).includes('sk-secret');})());
+ok('share warning',C.SHARE_WARNING.includes('連結即權限')&&C.SHARE_WARNING.includes('唔係即時協作'));
+ok('v15 ui wired',allJs.includes('tabEdit')&&allJs.includes('時間軸剪輯')&&allJs.includes('封面 A/B'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);
