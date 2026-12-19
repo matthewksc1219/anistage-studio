@@ -112,18 +112,8 @@ async function aiImage(slot,prompt,size){
  if(d&&d.url)return d.url; throw new Error('供應商冇回傳圖片'); }
 
 /* ---------- Home ---------- */
-function adSlot(){ const aud=project?project.audience:'adult';
- if(!C.adVisible({audience:aud,church:!!(project&&project.church),focus:settings.focus,
-   adClosed:settings.adClosed,adFreeDemo:settings.adFreeDemo})) return '';
- return `<div class="ad-slot" role="complementary" aria-label="${esc(t('adLabel'))}">
- <strong>📣 ${esc(t('adLabel'))}</strong><p class="small">${esc(t('adBody'))}</p>
- ${aud==='teen'?`<p class="small">⚠️ ${esc(t('teenAdNote'))}</p>`:''}
- <p class="small muted">${esc(t('adDemoNote'))}</p>
- <div class="row"><button class="btn small secondary" data-ad-close>${esc(t('adClose'))}</button>
- <button class="btn small secondary" data-ad-free>${esc(t('adFree'))}</button></div></div>`; }
-function bindAd(){ $$('[data-ad-close]').forEach(b=>b.onclick=()=>{settings.adClosed=true;saveSettings();render();});
- $$('[data-ad-free]').forEach(b=>b.onclick=()=>{settings.adFreeDemo=true;saveSettings();render();
-   toast(t('adFree'));}); }
+function adSlot(){ return ''; /* 冇廣告版：唔預留廣告位 */ }
+function bindAd(){}
 
 function renderHome(){ const el=$('#view-home');
  el.innerHTML=`

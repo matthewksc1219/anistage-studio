@@ -1,7 +1,7 @@
 /* AniStage Studio core — pure logic, testable in Node and browser. No network, no keys. */
 (function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(); else root.AniCore = factory(); })(typeof self !== 'undefined' ? self : this, function () {
 'use strict';
-const VERSION = '2.4.0';
+const VERSION = '2.4.1';
 const STYLES = [
  {id:'anime-film',zh:'日系動漫電影',en:'Anime Film',palette:['#2b4c7e','#f2a65a','#f7e8d0','#7fb3d5'],prompt:'Japanese anime film style, clean line art, cel shading with soft gradients, cinematic lighting, adult proportions',neg:'chibi, deformed hands, extra fingers, watermark, text'},
  {id:'picture-book',zh:'兒童繪本',en:'Children Picture Book',palette:['#7bc47f','#ffd93d','#fff6e5','#6ec6ca'],prompt:'warm children picture book illustration, rounded shapes, soft gouache, gentle colours',neg:'scary, dark horror, photorealistic, watermark'},
@@ -183,11 +183,7 @@ function stripSecrets(obj){
   walk(clone); return clone;
 }
 function totalSeconds(scenes){ return Math.round((scenes||[]).reduce((a,s)=>a+Number(s.seconds||0),0)*10)/10; }
-function adVisible(ctx){ ctx=ctx||{};
-  if(ctx.adClosed||ctx.adFreeDemo) return false;
-  if(ctx.church||ctx.focus) return false;
-  if(['kids','senior','sen','church'].includes(ctx.audience)) return false;
-  return true; }
+function adVisible(ctx){ return false; /* 冇廣告版定案：永不顯示廣告/示範位 */ }
 
 /* ---------- Series / novel-to-episodes (v1.2.0, all on-device) ---------- */
 const EP_STATUS=['todo','script','board','animatic','done'];

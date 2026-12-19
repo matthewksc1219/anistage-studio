@@ -83,9 +83,9 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 2.4.0',C.VERSION==='2.4.0'&&ver.version==='2.4.0');
-ok('ad visible adult free',C.adVisible({audience:'adult'})===true);
-ok('ad visible teen (non-personalised note in UI)',C.adVisible({audience:'teen'})===true);
+ok('version is 2.4.1',C.VERSION==='2.4.1'&&ver.version==='2.4.1');
+ok('ad never visible adult',C.adVisible({audience:'adult'})===false);
+ok('ad never visible teen',C.adVisible({audience:'teen'})===false);
 ['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
 ok('ad hidden church flag',C.adVisible({audience:'adult',church:true})===false);
 ok('ad hidden focus',C.adVisible({audience:'adult',focus:true})===false);
@@ -626,6 +626,9 @@ ok('mcp export no key',!JSON.stringify(C.mcpProjectExport({title:'x',apiKey:'sk-
 ok('output tiers no watermark',C.outputTiers().every(x=>x.watermark==='無水印')&&C.outputTiers()[2].res==='2160p');
 ok('concat comparison doc',fs.readFileSync(path.join(root,'docs/PRODUCT_COMPARISON.md'),'utf8').includes('Concat'));
 ok('v24 ui wired',allJs.includes('tabTimeline2')&&allJs.includes('關鍵幀曲線'));
+
+
+ok('no ads policy',C.adVisible({})===false&&C.adVisible({audience:'adult'})===false&&allJs.includes('冇廣告版'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);
