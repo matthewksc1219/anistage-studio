@@ -83,7 +83,7 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 2.3.1',C.VERSION==='2.3.1'&&ver.version==='2.3.1');
+ok('version is 2.4.0',C.VERSION==='2.4.0'&&ver.version==='2.4.0');
 ok('ad visible adult free',C.adVisible({audience:'adult'})===true);
 ok('ad visible teen (non-personalised note in UI)',C.adVisible({audience:'teen'})===true);
 ['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
@@ -615,6 +615,17 @@ ok('key ui 20 grouped',allJs.includes('/20')&&allJs.includes('推薦組合')&&al
 ok('ipad css breakpoints',(()=>{const css=fs.readFileSync(path.join(root,'css/app.css'),'utf8');
  return css.includes('safe-area-inset')&&css.includes('max-width:1180px')&&css.includes('Split View');})());
 ok('ipad pencil+shortcuts+pwa',allJs.includes("pointerType==='pen'")&&allJs.includes('加入主畫面')&&allJs.includes('快捷鍵'));
+
+
+/* v2.4.0 Concat 借鑑 */
+ok('effect cards preview',C.EFFECT_CARDS.length>=6&&C.EFFECT_CARDS.every(e=>e.preview));
+ok('keyframe curve smooth',C.keyframeCurve([{t:0,v:0},{t:1,v:100}],.5)===50&&C.keyframeCurve([{t:0,v:0},{t:1,v:100}],0)===0);
+ok('local ai models guide',C.LOCAL_AI_MODELS.length===3&&C.LOCAL_AI_MODELS[0].use.includes('離線'));
+ok('multitrack',C.multitrackPlan([{index:1,seconds:5,subtitle:'hi',beat:'開場'}]).tracks.length===3);
+ok('mcp export no key',!JSON.stringify(C.mcpProjectExport({title:'x',apiKey:'sk-secret123456'})).includes('sk-secret'));
+ok('output tiers no watermark',C.outputTiers().every(x=>x.watermark==='無水印')&&C.outputTiers()[2].res==='2160p');
+ok('concat comparison doc',fs.readFileSync(path.join(root,'docs/PRODUCT_COMPARISON.md'),'utf8').includes('Concat'));
+ok('v24 ui wired',allJs.includes('tabTimeline2')&&allJs.includes('關鍵幀曲線'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

@@ -604,7 +604,7 @@ function bindGuideBar(p){
 function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=project;
  const tabs=[...(p.kind==='series'?[['series',t('tabSeries')],['bible',t('tabBible')]]:[]),
   ['script',t('tabScript')],['rewrite',t('tabRewrite')],['assets',t('tabAssets')],['character',t('tabCharacter')],['consistency',t('tabConsistency')],['comfy',t('tabComfy')],['resources',t('tabResources')],['board',t('tabBoard')],['frames',t('tabFrames')],
-  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['more',t('tabMore')],['audio2',t('tabAudio2')],['publish2',t('tabPublish2')],['life',t('tabLife')],['fun',t('tabFun')],['materials',t('tabMaterials')],['export',t('tabExport')],['flow',t('tabFlow')]];
+  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['more',t('tabMore')],['audio2',t('tabAudio2')],['publish2',t('tabPublish2')],['life',t('tabLife')],['fun',t('tabFun')],['materials',t('tabMaterials')],['timeline2',t('tabTimeline2')],['export',t('tabExport')],['flow',t('tabFlow')]];
  el.innerHTML=`<div class="card" style="margin-top:0">
   <div class="shot-head"><h2 style="margin:0">${esc(p.title||'未命名動畫')}${p.sample?` <span class="badge warm">${t('sampleTag')}</span>`:''}</h2>
   <span class="badge">${p.kind==='series'?'📚 '+((p.series&&p.series.episodes)||[]).length+' '+t('episodesUnit')+' · ':''}${p.duration}${t('seconds')}${p.kind==='series'?'/集':''} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)} · ${p.scenes.length} ${t('shotsUnit')}</span></div>
@@ -626,7 +626,7 @@ function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=pr
  $('#nlApply').onclick=applyNlEdit;
  $('#nlInput').addEventListener('keydown',e=>{if(e.key==='Enter')applyNlEdit();});
  ({series:tabSeries,bible:tabBible,script:tabScript,rewrite:tabRewrite,assets:tabAssets,character:tabCharacter,consistency:tabConsistency,comfy:tabComfy,resources:tabResources,board:tabBoard,frames:tabFrames,animate:tabAnimate,
-   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,more:tabMore,audio2:tabAudio2,publish2:tabPublish2,life:tabLife,fun:tabFun,materials:tabMaterials,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
+   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,more:tabMore,audio2:tabAudio2,publish2:tabPublish2,life:tabLife,fun:tabFun,materials:tabMaterials,timeline2:tabTimeline2,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
 }
 function applyNlEdit(){ const cmd=$('#nlInput').value.trim(); if(!cmd)return;
  const r=C.parseEditCommand(cmd,project); const box=$('#nlResult');
@@ -2914,6 +2914,65 @@ function tabMaterials(el){ const p=project; if(!p.materials)p.materials=[];
   saveProject(); renderList(); toast('素材已加入，來源授權已記錄'); };
  $('#mtLedger').onclick=()=>downloadText((p.title||'anistage')+'-license-ledger.txt',
   '素材授權清單\n'+C.licenseLedger(p).map(x=>x.line).join('\n'));
+}
+
+
+function tabTimeline2(el){ const p=project; const mt=C.multitrackPlan(p.scenes);
+ el.innerHTML=`<div class="card"><h2>🎞 ${t('timeline2Title')}</h2><p class="muted">${t('timeline2Note')}</p>
+ <details open><summary><strong>✨ 特效／轉場卡（即時預覽先揀）</strong></summary>
+ <div class="choice-grid">${C.EFFECT_CARDS.map(e=>'<button class="choice" data-effect="'+e.id+'"><strong>'+e.zh+'</strong><span class="muted">'+esc(e.preview)+' · 㩒嚟預覽＋套用第一鏡</span><span class="badge">'+(e.kind==='transition'?'轉場':'特效')+'</span></button>').join('')}</div>
+ <canvas class="stage" id="tlPreview" width="640" height="360" aria-label="特效預覽"></canvas></details>
+ <details><summary><strong>📈 關鍵幀曲線編輯（位置／縮放／透明度／音量）</strong></summary>
+ <p class="small">揀軌道，填開始同完結值，系統用平滑曲線計中間值。</p>
+ <div class="two"><label class="field"><span>軌道</span><select id="tlTrack">
+ ${C.KEYFRAME_TRACKS.map(x=>'<option>'+x+'</option>').join('')}</select></label>
+ <label class="field"><span>開始值 → 完結值</span><span class="row">
+ <input type="number" id="tlFrom" value="0" style="width:80px"> →
+ <input type="number" id="tlTo" value="100" style="width:80px"></span></label></div>
+ <button class="btn" id="tlCurveGo">套用到第一鏡</button>
+ <div id="tlCurveBox" class="small"></div></details>
+ <details><summary><strong>🎚 多軌時間軸</strong></summary>
+ ${mt.tracks.map(tr=>'<div><strong>'+tr.zh+'</strong><div class="timeline">'+
+  tr.items.map(it=>'<div>'+it.start+'–'+it.end+' 秒 · '+esc(it.label)+'</div>').join('')+'</div></div>').join('')}
+ <p class="small muted">${esc(mt.plain)}</p></details>
+ <details><summary><strong>🤖 本地 AI 模型（下載一次，離線用）</strong></summary>
+ ${C.LOCAL_AI_MODELS.map(m=>'<div class="why"><strong>'+esc(m.zh)+'</strong><br>'+esc(m.use)+' · 大小：'+esc(m.size)+'<br><span class="small">引導：去官方來源下載模型 → 放喺本地工具 → 逐幀工坊用交接包接力。唔捆綁模型檔入網站。</span></div>').join('')}</details>
+ <details><summary><strong>🔌 MCP／Agent 可編輯項目匯出</strong></summary>
+ <p class="small">匯出俾 AI Agent 接力剪輯嘅項目格式，唔含 Key；改完匯入返嚟。</p>
+ <button class="btn" id="tlMcp">⬇ 匯出 Agent 項目 JSON</button></details>
+ <details><summary><strong>🏆 輸出分級（無水印）</strong></summary>
+ <table class="plan"><tr><th>級別</th><th>解像度</th><th>水印</th><th>費用</th></tr>
+ ${C.outputTiers().map(x=>'<tr><td>'+x.zh+'</td><td>'+x.res+'</td><td>'+x.watermark+'</td><td>'+esc(x.cost)+'</td></tr>').join('')}</table></details></div>${adSlot()}`;
+ bindAd();
+ const cv=$('#tlPreview'),ctx=cv.getContext('2d');
+ const drawFx=(id,prog)=>{ ctx.clearRect(0,0,640,360);
+  ctx.save(); ctx.fillStyle='#1b1f4b';ctx.fillRect(0,0,640,360);
+  if(id==='fade')ctx.globalAlpha=prog;
+  if(id==='slide')ctx.translate((1-prog)*640,0);
+  if(id==='zoom'){ctx.translate(320,180);ctx.scale(1+prog*.3,1+prog*.3);ctx.translate(-320,-180);}
+  if(id==='shake')ctx.translate(Math.sin(prog*40)*4,0);
+  if(id==='glow')ctx.filter='brightness(1.3) blur(1px)';
+  if(id==='bw')ctx.filter='grayscale(100%)';
+  ctx.fillStyle='#ffb020';ctx.beginPath();ctx.arc(320,160,70,0,7);ctx.fill();
+  ctx.fillStyle='#fff';ctx.font='28px sans-serif';ctx.textAlign='center';
+  ctx.fillText('預覽',320,300); ctx.restore(); };
+ drawFx('fade',1);
+ $$('[data-effect]').forEach(b=>b.onclick=()=>{ const id=b.dataset.effect;
+  const t0=performance.now();
+  const tick=now=>{const prog=Math.min(1,(now-t0)/900);drawFx(id,prog);
+   if(prog<1)requestAnimationFrame(tick);};
+  requestAnimationFrame(tick);
+  if(!p.scenes.length)p.scenes=C.generateScript(p);
+  p.scenes[0].effect=id; saveProject(); toast('特效已套用到第一鏡'); });
+ $('#tlCurveGo').onclick=()=>{ const from=Number($('#tlFrom').value),to=Number($('#tlTo').value);
+  const pts=[{t:0,v:from},{t:1,v:to}];
+  const mid=C.keyframeCurve(pts,.5);
+  if(!p.scenes.length)p.scenes=C.generateScript(p);
+  p.scenes[0].keyframes=p.scenes[0].keyframes||{};
+  p.scenes[0].keyframes[$('#tlTrack').value]=pts; saveProject();
+  $('#tlCurveBox').textContent='曲線中點值：'+mid+'（平滑過渡，唔係生硬跳變）已存入第一鏡。'; };
+ $('#tlMcp').onclick=()=>downloadText((p.title||'anistage')+'-agent-project.json',
+  JSON.stringify(C.mcpProjectExport(p),null,2),'application/json');
 }
 
 function tabVoice(el){ const p=project; let t=0;

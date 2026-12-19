@@ -10,6 +10,7 @@ A free public AI animation platform. No account needed; AI features use your own
 ## Features
 One-question-at-a-time wizard → editable production-plan confirmation; asset library with `@name` references reused across the film; free preview before spending Key credits on HD; script import (txt/md/csv) with auto shot breakdown; on-device keyframes / AI images / per-shot retakes / A-B compare / review states; natural-language edits; export video, SRT, storyboard CSV, prompt handoff pack, project JSON (Keys stripped), PNG sequence ZIP, printable pitch deck; 5 AI Key slots by default, up to 10 (local → free cloud → paid), Keys stay on device; simple/pro modes; Traditional Chinese (HK, default) / Simplified / English; accessibility options; pure front-end PWA, zero CDN, works offline.
 
+- **專業時間軸（v2.4.0）**：特效預覽、關鍵幀曲線、多軌、本地 AI 模型引導、Agent 匯出、4K 分級。詳見 `docs/TIMELINE_PRO.md`。
 - **iPad 優化（v2.3.1）**：直橫雙欄、Split View、Apple Pencil、安全區、鍵盤快捷鍵、PWA 引導。詳見 `docs/IPAD.md`。
 - **Key 槽位擴充（v2.3.0）**：預設 5、最多 20，按用途分組後備自動切換，免費優先路由。詳見 `docs/KEY_SLOTS.md`。
 - **質素批次（v2.2.1）**：停加功能，真 Key／真機驗收清單、版面三尺寸走查、無障礙同效能。詳見 `docs/QUALITY_CHECKLIST.md`。
