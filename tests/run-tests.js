@@ -83,7 +83,7 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 1.9.0',C.VERSION==='1.9.0'&&ver.version==='1.9.0');
+ok('version is 2.0.0',C.VERSION==='2.0.0'&&ver.version==='2.0.0');
 ok('ad visible adult free',C.adVisible({audience:'adult'})===true);
 ok('ad visible teen (non-personalised note in UI)',C.adVisible({audience:'teen'})===true);
 ['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
@@ -574,6 +574,15 @@ ok('data chart',C.dataChartPlan([{label:'2025',value:10},{label:'2026',value:20}
 ok('virtual presenter',C.virtualPresenterPlan('小主播','大家好\n今日講故事').scenes.length===2);
 ok('cloud backup steps',C.CLOUD_BACKUP_STEPS.join('').includes('唔含 Key'));
 ok('v19 ui wired',allJs.includes('tabPublish2')&&allJs.includes('內容安全檢查')&&allJs.includes('虛擬主播'));
+
+
+/* v2.0.0 */
+ok('life templates',C.lifeTemplatePlan('wedding','阿明').scenes.length===5&&C.LIFE_TEMPLATES.length===3);
+ok('travel plan',C.travelPlan('京都',3).scenes.length===5);
+ok('promo plan',C.promoPlan('recruit','公司','請人').disclosure.includes('真實'));
+ok('subtitle note honest',C.SUBTITLE_TRANSLATE_NOTE.includes('唔扮即時翻譯'));
+ok('old photo honest',C.oldPhotoPlan().local.includes('唔係 AI 修復'));
+ok('v20 ui wired',allJs.includes('tabLife')&&allJs.includes('婚禮／壽宴／畢業')&&allJs.includes('舊相上色'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

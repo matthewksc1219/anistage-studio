@@ -592,7 +592,7 @@ function bindGuideBar(p){
 function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=project;
  const tabs=[...(p.kind==='series'?[['series',t('tabSeries')],['bible',t('tabBible')]]:[]),
   ['script',t('tabScript')],['rewrite',t('tabRewrite')],['assets',t('tabAssets')],['character',t('tabCharacter')],['consistency',t('tabConsistency')],['comfy',t('tabComfy')],['resources',t('tabResources')],['board',t('tabBoard')],['frames',t('tabFrames')],
-  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['more',t('tabMore')],['audio2',t('tabAudio2')],['publish2',t('tabPublish2')],['export',t('tabExport')],['flow',t('tabFlow')]];
+  ['animate',t('tabAnimate')],['mv',t('tabMv')],['voice',t('tabVoice')],['languages',t('tabLanguages')],['create',t('tabCreate')],['edit',t('tabEdit')],['fx',t('tabFx')],['more',t('tabMore')],['audio2',t('tabAudio2')],['publish2',t('tabPublish2')],['life',t('tabLife')],['export',t('tabExport')],['flow',t('tabFlow')]];
  el.innerHTML=`<div class="card" style="margin-top:0">
   <div class="shot-head"><h2 style="margin:0">${esc(p.title||'未命名動畫')}${p.sample?` <span class="badge warm">${t('sampleTag')}</span>`:''}</h2>
   <span class="badge">${p.kind==='series'?'📚 '+((p.series&&p.series.episodes)||[]).length+' '+t('episodesUnit')+' · ':''}${p.duration}${t('seconds')}${p.kind==='series'?'/集':''} · ${esc(p.ratio)} · ${esc(C.styleById(p.style).zh)} · ${p.scenes.length} ${t('shotsUnit')}</span></div>
@@ -614,7 +614,7 @@ function renderStudio(){ ensureProject(); const el=$('#view-studio'); const p=pr
  $('#nlApply').onclick=applyNlEdit;
  $('#nlInput').addEventListener('keydown',e=>{if(e.key==='Enter')applyNlEdit();});
  ({series:tabSeries,bible:tabBible,script:tabScript,rewrite:tabRewrite,assets:tabAssets,character:tabCharacter,consistency:tabConsistency,comfy:tabComfy,resources:tabResources,board:tabBoard,frames:tabFrames,animate:tabAnimate,
-   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,more:tabMore,audio2:tabAudio2,publish2:tabPublish2,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
+   mv:tabMv,voice:tabVoice,languages:tabLanguages,create:tabCreate,edit:tabEdit,fx:tabFx,more:tabMore,audio2:tabAudio2,publish2:tabPublish2,life:tabLife,export:tabExport,flow:tabFlow}[studioTab]||tabScript)($('#tabBody'));
 }
 function applyNlEdit(){ const cmd=$('#nlInput').value.trim(); if(!cmd)return;
  const r=C.parseEditCommand(cmd,project); const box=$('#nlResult');
@@ -2748,6 +2748,69 @@ function tabPublish2(el){ const p=project;
   saveProject(); studioTab='animate'; render(); toast(plan.identity); };
  $('#puBackup').onclick=()=>downloadText((p.title||'anistage')+'-backup.json',
   JSON.stringify(C.stripSecrets(p),null,2),'application/json');
+}
+
+
+function tabLife(el){ const p=project;
+ el.innerHTML=`<div class="card"><h2>🎉 ${t('lifeTitle')}</h2><p class="muted">${t('lifeNote')}</p>
+ <details open><summary><strong>💒 婚禮／壽宴／畢業範本</strong></summary>
+ <div class="two"><label class="field"><span>範本</span><select id="lfTpl">
+ ${C.LIFE_TEMPLATES.map(x=>'<option value="'+x.id+'">'+x.zh+'——'+esc(x.note)+'</option>').join('')}</select></label>
+ <label class="field"><span>主角名（例如新人名）</span><input type="text" id="lfNames" placeholder="例如：阿明 ❤ 小芬"></label></div>
+ <button class="btn warm" id="lfGo">一撳出範本分鏡</button></details>
+ <details><summary><strong>✈️ 旅遊行程動畫</strong></summary>
+ <div class="two"><label class="field"><span>目的地</span><input type="text" id="lfDest" placeholder="例如：京都"></label>
+ <label class="field"><span>幾多日</span><input type="number" id="lfDays" value="3" min="1" max="14"></label></div>
+ <button class="btn" id="lfTravel">出旅遊分鏡</button></details>
+ <details><summary><strong>📣 招聘／活動宣傳範本</strong></summary>
+ <div class="two"><label class="field"><span>類型</span><select id="lfPromoKind">
+ <option value="recruit">招聘</option><option value="event">活動宣傳</option></select></label>
+ <label class="field"><span>機構名</span><input type="text" id="lfOrg"></label></div>
+ <label class="field"><span>詳情一句</span><input type="text" id="lfDetail" placeholder="例如：6月1日社區中心，免費入場"></label>
+ <button class="btn" id="lfPromo">出宣傳分鏡</button>
+ <p class="small muted">${esc(C.promoPlan('event','x').disclosure)}</p></details>
+ <details><summary><strong>🌐 字幕翻譯加配音</strong></summary>
+ <p class="small">${esc(C.SUBTITLE_TRANSLATE_NOTE)}</p>
+ <label class="field"><span>上載影片（本機播放）</span><input type="file" id="lfVideo" accept="video/*"></label>
+ <div id="lfVideoBox"></div>
+ <label class="field"><span>貼上字幕文字（一句一行）</span><textarea id="lfSubs"></textarea></label>
+ <div class="row"><button class="btn secondary" id="lfSubLocal">本機逐句翻譯（詞彙對照，誠實標示）</button>
+ <button class="btn secondary" id="lfSubVoice">🔊 配音朗讀譯文</button></div>
+ <div id="lfSubBox" class="small"></div></details>
+ <details><summary><strong>🖼 舊相上色修復引導</strong></summary>
+ <div class="why">${esc(C.oldPhotoPlan().local)}<br>${esc(C.oldPhotoPlan().handoff)}<br>${esc(C.oldPhotoPlan().consent)}</div>
+ <label class="field"><span>上載舊相（本機）</span><input type="file" id="lfOld" accept="image/*"></label>
+ <div id="lfOldBox"></div>
+ <button class="btn" id="lfOldGo">本機濾鏡預覽＋套用到第一鏡</button></details></div>${adSlot()}`;
+ bindAd();
+ const applyScenes=(scenes,title,msg)=>{p.scenes=scenes;p.title=title;saveProject();
+  studioTab='animate';render();toast(msg);};
+ $('#lfGo').onclick=()=>{const plan=C.lifeTemplatePlan($('#lfTpl').value,$('#lfNames').value);
+  applyScenes(plan.scenes,plan.zh+'範本',plan.note);};
+ $('#lfTravel').onclick=()=>{const plan=C.travelPlan($('#lfDest').value,$('#lfDays').value);
+  applyScenes(plan.scenes,plan.destination+'旅遊',plan.plain);};
+ $('#lfPromo').onclick=()=>{const plan=C.promoPlan($('#lfPromoKind').value,$('#lfOrg').value,$('#lfDetail').value);
+  applyScenes(plan.scenes,plan.org+plan.zh,plan.disclosure);};
+ $('#lfVideo').onchange=e=>{const f=e.target.files[0];if(!f)return;
+  $('#lfVideoBox').innerHTML='<video controls src="'+URL.createObjectURL(f)+'" style="width:100%;border-radius:12px"></video>';};
+ let translated=[];
+ $('#lfSubLocal').onclick=()=>{ const lines=$('#lfSubs').value.split('\n').map(x=>x.trim()).filter(Boolean);
+  translated=lines.map(l=>C.localizeText(l,'en'));
+  $('#lfSubBox').innerHTML='<p>本機詞彙對照翻譯（唔係專業翻譯，重要內容用自己 Key 或本地模型再核）：</p>'+
+   lines.map((l,i)=>'<div>'+esc(l)+' → '+esc(translated[i])+'</div>').join(''); };
+ $('#lfSubVoice').onclick=()=>{ if(!translated.length){toast('先翻譯');return;}
+  readAloud(translated.join('. ')); };
+ let oldImg=null;
+ $('#lfOld').onchange=e=>{const f=e.target.files[0];if(!f)return;
+  oldImg=new Image(); oldImg.src=URL.createObjectURL(f);};
+ $('#lfOldGo').onclick=()=>{ if(!oldImg){toast('先上載舊相');return;}
+  const cv=document.createElement('canvas'); cv.width=oldImg.width;cv.height=oldImg.height;
+  const ctx=cv.getContext('2d'); ctx.filter='contrast(1.15) saturate(1.35) sepia(.25) brightness(1.05)';
+  ctx.drawImage(oldImg,0,0);
+  if(!p.scenes.length)p.scenes=C.generateScript(p);
+  p.scenes[0].frame=cv.toDataURL('image/png'); saveProject();
+  $('#lfOldBox').innerHTML='<img src="'+p.scenes[0].frame+'" alt="舊相濾鏡預覽" style="max-width:100%;border-radius:12px">';
+  toast(C.oldPhotoPlan().local); };
 }
 
 function tabVoice(el){ const p=project; let t=0;

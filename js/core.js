@@ -1,7 +1,7 @@
 /* AniStage Studio core — pure logic, testable in Node and browser. No network, no keys. */
 (function (root, factory) { if (typeof module === 'object' && module.exports) module.exports = factory(); else root.AniCore = factory(); })(typeof self !== 'undefined' ? self : this, function () {
 'use strict';
-const VERSION = '1.9.0';
+const VERSION = '2.0.0';
 const STYLES = [
  {id:'anime-film',zh:'日系動漫電影',en:'Anime Film',palette:['#2b4c7e','#f2a65a','#f7e8d0','#7fb3d5'],prompt:'Japanese anime film style, clean line art, cel shading with soft gradients, cinematic lighting, adult proportions',neg:'chibi, deformed hands, extra fingers, watermark, text'},
  {id:'picture-book',zh:'兒童繪本',en:'Children Picture Book',palette:['#7bc47f','#ffd93d','#fff6e5','#6ec6ca'],prompt:'warm children picture book illustration, rounded shapes, soft gouache, gentle colours',neg:'scary, dark horror, photorealistic, watermark'},
@@ -2146,5 +2146,43 @@ const CLOUD_BACKUP_STEPS=[
  'Key 唔好放雲端文件；換裝置重新喺 Key 中心輸入',
  '本平台冇後端，唔會自動同步去我哋伺服器；備份由你自己管理'];
 
-return {VERSION,seriesFollowPack,contentSafetyCheck,dataChartPlan,virtualPresenterPlan,CLOUD_BACKUP_STEPS,SFX_LIBRARY,SFX_SOURCES,voiceRoles,audioDescription,titleTagHelper,templatePack,templateUnpack,docToScenes,DOC_FORMAT_NOTE,pictureBookPages,bibleStoryPlan,branchGraph,interactiveHtml,memoryAlbumPlan,chromaKeyPixel,doodlePlan,upscalePlan,batchQueueReducer,publishReminder,dueReminders,TRANSITIONS,timelineTrim,timelineSplit,timelineSpeed,karaokeCues,coverVariants,whiteboardPlan,productAdPlan,shareEncode,shareDecode,SHARE_WARNING,PHOTO_MOTIONS,photoMotionPlan,narrationAlign,FESTIVALS,greetingPlan,comicPanels,comicSvg,VIDEO_API_PROVIDERS,videoApiRequest,MV_SECTIONS,parseLyrics,estimateBpmFromOnsets,energyProfile,mvSectionPlan,lyricCues,adjustLyricCue,buildMvSrt,mvStoryboard,MV_FREE_MUSIC_SOURCES,MV_COPYRIGHT_RULES,mvGuideSteps,adVisible,STORY_BG_QUESTIONS,emptyBackground,backgroundCard,extractStoryBackground,applyBackgroundToBible,PLATFORM_PRESETS,platformPlan,safeMarginAdvice,applyCameraStack,buildSlotPrompt,remakeTemplate,costButtonLabel,GUIDE_STEPS,guideProgress,SPECIAL_GUIDES,NOVICE_MISSIONS,missionProgress,episodeCountOptions,suggestEpisodeCountWithReason,resizeEpisodes,PLAIN_TERMS,plainify,recommendChoice,plainError,NOVICE_CHECKLIST,moveToTrash,restoreFromTrash,CAMERA_PRESETS,CAMERA_BODY_PRESETS,applyCameraPreset,identityCard,OSS_CATEGORIES,OPEN_SOURCE_RESOURCES,ossByCategory,ossWarnings,COMFY_WORKFLOWS,COMFY_PRESETS,comfyPickWorkflow,comfyAutoParams,comfyTranslateError,COMFY_MODEL_FOLDERS,comfyHealthCheck,comfyInstallerScript,comfyPlainStatus,comfyCloudFallbackAdvice,comfyWorkflowTemplate,fillComfyWorkflow,comfyParamsFromProject,inspectComfyWorkflow,comfyQueueReducer,parseComfySystemStats,comfyConnectionError,defaultStyleRecipe,freezeStyleBible,styleRecipeText,characterAnchors,anchorText,checkModelSwitch,selectGoldenReferences,QC_ITEMS,scoreShotQC,fixPromptForShot,retakeQueue,consistencyDashboard,GENERATION_STRATEGY,SHOT_SIZES,CAMERA_ANGLES,FOCAL_FEELS,COMPOSITIONS,LIGHTINGS,COLOR_TONES,sceneEmotion,rhythmData,colorScript,continuityRules,storyboardSuggestions,applyStoryboardSuggestion,moveShot,CHARACTER_SPEC_FIELDS,characterSpecScore,silhouetteCheck,childSafetyCheck,characterPromptPack,consistencyChecklist,REF_MODEL_GUIDE,buildReferencePack,COST_MODELS,estimateCostRange,PUBLISH_PLATFORMS,buildPublishPack,LANG_VERSIONS,langPreset,localizeText,spokenSeconds,deriveLanguageLines,checkLanguageLines,languageCues,buildSrtFromLines,buildVttFromLines,buildBilingualSrt,exportFileName,languageQcComplete,voicesForLang,buildLocalizePrompt,parseLocalizeResponse,languagePackManifest,REWRITE_MODES,estimateScriptDuration,rewriteSegmentsLocal,rewriteSegmentLocal,checkRewriteLocks,diffSegment,applyRewriteDecisions,pushScriptVersion,restoreScriptVersion,buildRewritePrompt,parseRewriteResponse,EP_STATUS,EP_STATUS_ZH,countChars,detectChapters,suggestEpisodes,splitSentences,splitUnits,chunkByTarget,chunkByCount,makeEpisodes,planEpisodes,splitAtOffsets,moveEpisode,mergeEpisodes,splitEpisode,episodeScriptSkeleton,affectedEpisodes,continuityCheck,seriesStats,buildSeriesCsv,buildSeriesScriptPack,buildSeriesPromptPack,exportSeriesJson,STYLES,FORMATS,estimate,splitShots,generateScript,styleById,expandRefs,assetByRef,shotPrompt,buildSrt,buildCsv,fmtSrtTime,guessProvider,PROVIDERS,TEMPLATES,parseEditCommand,stripSecrets,totalSeconds,clamp};
+/* v2.0.0 範本/旅遊/招聘宣傳/字幕翻譯配音/舊相修復 */
+const LIFE_TEMPLATES=[
+ {id:'wedding',zh:'婚禮',beats:['童年相遇','成長故事','相識相戀','求婚一刻','婚禮祝福'],
+  note:'三生三世／由細到大敘事，相片加旁白最感動；肖像同意要齊。'},
+ {id:'banquet',zh:'壽宴',beats:['壽星介紹','人生回顧','家人祝福','切蛋糕','大合照'],
+  note:'大字幕、慢節奏，長者睇得舒服。'},
+ {id:'graduation',zh:'畢業',beats:['入學第一日','校園回憶','師友情誼','畢業典禮','未來展望'],
+  note:'同學相要得到同意先公開。'}];
+function lifeTemplatePlan(id,names){ const t=LIFE_TEMPLATES.find(x=>x.id===id)||LIFE_TEMPLATES[0];
+ return {id:t.id,zh:t.zh,note:t.note,names:String(names||'').slice(0,60),
+  scenes:t.beats.map((b,i)=>({index:i+1,beat:b,
+   action:b+'：相片慢慢推近，柔和音樂',subtitle:(names?names+' · ':'')+b,
+   seconds:6,shotSize:'中景',camera:'緩慢推近',speed:'慢',sfx:'',assetRefs:[],review:'pending'}))}; }
+function travelPlan(destination,days){ const d=clamp(Number(days)||3,1,14);
+ const place=String(destination||'目的地').slice(0,30);
+ const scenes=[{index:1,beat:'出發',action:'地圖飛向'+place,subtitle:'去'+place+'啦！',seconds:4,
+  shotSize:'全景',camera:'推近',speed:'快',sfx:'',assetRefs:[],review:'pending'}];
+ for(let i=1;i<=d;i++)scenes.push({index:i+1,beat:'第 '+i+' 日',
+  action:place+' 第 '+i+' 日行程亮點，相片加地標動畫',subtitle:'Day '+i,
+  seconds:8,shotSize:'全景',camera:'平移',speed:'慢',sfx:'',assetRefs:[],review:'pending'});
+ scenes.push({index:d+2,beat:'回程',action:'夕陽下揮手道別',subtitle:'下次再嚟',seconds:4,
+  shotSize:'遠景',camera:'拉遠',speed:'慢',sfx:'',assetRefs:[],review:'pending'});
+ return {destination:place,days:d,scenes,
+  plain:'旅遊行程動畫：地圖開場、逐日亮點、回程收尾；相片自己上載，唔好用未授權旅遊相。'}; }
+function promoPlan(kind,org,detail){ const map={recruit:'招聘',event:'活動宣傳'};
+ return {kind,zh:map[kind]||'宣傳',org:String(org||'機構').slice(0,40),
+  disclosure:'招聘／活動資料要真實：職位、日期、地點、聯絡方法唔好誇大；唔好歧視性要求。',
+  scenes:[{index:1,beat:'鈎子',action:'大字問題開場',subtitle:kind==='recruit'?'想加入我哋？':'一齊嚟玩啦！',
+   seconds:3,shotSize:'中景',camera:'推近',speed:'快',sfx:'',assetRefs:[],review:'pending'},
+   {index:2,beat:'詳情',action:'逐項字卡出現',subtitle:String(detail||'詳情見內文').slice(0,60),
+    seconds:8,shotSize:'中景',camera:'靜止',speed:'慢',sfx:'',assetRefs:[],review:'pending'},
+   {index:3,beat:'行動呼籲',action:org+' 標誌定格',subtitle:'㩒連結報名／申請',seconds:3,
+    shotSize:'近景',camera:'靜止',speed:'慢',sfx:'',assetRefs:[],review:'pending'}]}; }
+const SUBTITLE_TRANSLATE_NOTE='上載影片只喺本機播放同抽時間軸；自動轉寫翻譯要用戶自己 Key（例如 Groq Whisper 免費層）或本地 Whisper，傳送前預覽，誠實標示準確度，唔扮即時翻譯。配音用瀏覽器朗讀或自己 Key TTS。';
+function oldPhotoPlan(){ return {local:'本機濾鏡：提高對比、輕微上色、銳化，即時預覽，唔係 AI 修復。',
+  handoff:'真修復／上色：ComfyUI 修復工作流或自己 Key 圖生圖，交接包逐張處理。',
+  consent:'舊相有人像，公開前考慮家人同意；唔好用修復相冒充歷史證據。'}; }
+
+return {VERSION,LIFE_TEMPLATES,lifeTemplatePlan,travelPlan,promoPlan,SUBTITLE_TRANSLATE_NOTE,oldPhotoPlan,seriesFollowPack,contentSafetyCheck,dataChartPlan,virtualPresenterPlan,CLOUD_BACKUP_STEPS,SFX_LIBRARY,SFX_SOURCES,voiceRoles,audioDescription,titleTagHelper,templatePack,templateUnpack,docToScenes,DOC_FORMAT_NOTE,pictureBookPages,bibleStoryPlan,branchGraph,interactiveHtml,memoryAlbumPlan,chromaKeyPixel,doodlePlan,upscalePlan,batchQueueReducer,publishReminder,dueReminders,TRANSITIONS,timelineTrim,timelineSplit,timelineSpeed,karaokeCues,coverVariants,whiteboardPlan,productAdPlan,shareEncode,shareDecode,SHARE_WARNING,PHOTO_MOTIONS,photoMotionPlan,narrationAlign,FESTIVALS,greetingPlan,comicPanels,comicSvg,VIDEO_API_PROVIDERS,videoApiRequest,MV_SECTIONS,parseLyrics,estimateBpmFromOnsets,energyProfile,mvSectionPlan,lyricCues,adjustLyricCue,buildMvSrt,mvStoryboard,MV_FREE_MUSIC_SOURCES,MV_COPYRIGHT_RULES,mvGuideSteps,adVisible,STORY_BG_QUESTIONS,emptyBackground,backgroundCard,extractStoryBackground,applyBackgroundToBible,PLATFORM_PRESETS,platformPlan,safeMarginAdvice,applyCameraStack,buildSlotPrompt,remakeTemplate,costButtonLabel,GUIDE_STEPS,guideProgress,SPECIAL_GUIDES,NOVICE_MISSIONS,missionProgress,episodeCountOptions,suggestEpisodeCountWithReason,resizeEpisodes,PLAIN_TERMS,plainify,recommendChoice,plainError,NOVICE_CHECKLIST,moveToTrash,restoreFromTrash,CAMERA_PRESETS,CAMERA_BODY_PRESETS,applyCameraPreset,identityCard,OSS_CATEGORIES,OPEN_SOURCE_RESOURCES,ossByCategory,ossWarnings,COMFY_WORKFLOWS,COMFY_PRESETS,comfyPickWorkflow,comfyAutoParams,comfyTranslateError,COMFY_MODEL_FOLDERS,comfyHealthCheck,comfyInstallerScript,comfyPlainStatus,comfyCloudFallbackAdvice,comfyWorkflowTemplate,fillComfyWorkflow,comfyParamsFromProject,inspectComfyWorkflow,comfyQueueReducer,parseComfySystemStats,comfyConnectionError,defaultStyleRecipe,freezeStyleBible,styleRecipeText,characterAnchors,anchorText,checkModelSwitch,selectGoldenReferences,QC_ITEMS,scoreShotQC,fixPromptForShot,retakeQueue,consistencyDashboard,GENERATION_STRATEGY,SHOT_SIZES,CAMERA_ANGLES,FOCAL_FEELS,COMPOSITIONS,LIGHTINGS,COLOR_TONES,sceneEmotion,rhythmData,colorScript,continuityRules,storyboardSuggestions,applyStoryboardSuggestion,moveShot,CHARACTER_SPEC_FIELDS,characterSpecScore,silhouetteCheck,childSafetyCheck,characterPromptPack,consistencyChecklist,REF_MODEL_GUIDE,buildReferencePack,COST_MODELS,estimateCostRange,PUBLISH_PLATFORMS,buildPublishPack,LANG_VERSIONS,langPreset,localizeText,spokenSeconds,deriveLanguageLines,checkLanguageLines,languageCues,buildSrtFromLines,buildVttFromLines,buildBilingualSrt,exportFileName,languageQcComplete,voicesForLang,buildLocalizePrompt,parseLocalizeResponse,languagePackManifest,REWRITE_MODES,estimateScriptDuration,rewriteSegmentsLocal,rewriteSegmentLocal,checkRewriteLocks,diffSegment,applyRewriteDecisions,pushScriptVersion,restoreScriptVersion,buildRewritePrompt,parseRewriteResponse,EP_STATUS,EP_STATUS_ZH,countChars,detectChapters,suggestEpisodes,splitSentences,splitUnits,chunkByTarget,chunkByCount,makeEpisodes,planEpisodes,splitAtOffsets,moveEpisode,mergeEpisodes,splitEpisode,episodeScriptSkeleton,affectedEpisodes,continuityCheck,seriesStats,buildSeriesCsv,buildSeriesScriptPack,buildSeriesPromptPack,exportSeriesJson,STYLES,FORMATS,estimate,splitShots,generateScript,styleById,expandRefs,assetByRef,shotPrompt,buildSrt,buildCsv,fmtSrtTime,guessProvider,PROVIDERS,TEMPLATES,parseEditCommand,stripSecrets,totalSeconds,clamp};
 });
