@@ -6,7 +6,7 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const store={get(k,d){try{const v=localStorage.getItem('anistage.'+k);return v?JSON.parse(v):d;}catch(e){return d;}},
  set(k,v){try{localStorage.setItem('anistage.'+k,JSON.stringify(v));}catch(e){toast('儲存空間不足，請匯出項目備份');}}};
-let settings=Object.assign({lang:'zh-Hant',mode:'simple',font:'normal',contrast:false,reduceMotion:false,focus:false,adClosed:false,adFreeDemo:false},store.get('settings',{}));
+let settings=Object.assign({lang:'zh-Hant',mode:'simple',font:'normal',contrast:false,reduceMotion:false,focus:false},store.get('settings',{}));
 const t=(k,v)=>I.t(settings.lang,k,v);
 let projects=store.get('projects',[]);
 let project=null; let view='home'; let studioTab='script'; let wizStep=0;
@@ -112,9 +112,6 @@ async function aiImage(slot,prompt,size){
  if(d&&d.url)return d.url; throw new Error('供應商冇回傳圖片'); }
 
 /* ---------- Home ---------- */
-function adSlot(){ return ''; /* 冇廣告版：唔預留廣告位 */ }
-function bindAd(){}
-
 function renderHome(){ const el=$('#view-home');
  el.innerHTML=`
  <div class="hero"><div class="badge warm">${esc(t('tagline'))}</div>
@@ -172,8 +169,7 @@ function renderHome(){ const el=$('#view-home');
  <div class="card"><h2>📱 iPad／手機加入主畫面（全屏用）</h2>
  <p class="muted">Safari 開呢個網站 → 撳分享掣 →「加入主畫面」→ 之後好似 App 咁全屏開，唔使每次打網址。iPad 直向單欄、橫向雙欄，Split View 分屏都唔亂版；Apple Pencil 可以手繪塗鴉同標註；檔案 App／相簿可以直接匯入相片音樂，匯出檔案去檔案 App。橫直切換進度唔會唔見（自動儲存喺裝置）。</p>
  <p class="small muted">外接鍵盤快捷鍵：Ctrl／⌘+S 儲存、1–5 切換主要分頁、? 開說明。真機項目（Pencil 壓感、Safari 工具列、安全區）待 iPad 實測。</p></div>
- ${adSlot()}`;
- bindAd();
+ `;
  let hMode='wizard';
  $$('[data-hmode]').forEach(b=>b.onclick=()=>{hMode=b.dataset.hmode;
    $$('[data-hmode]').forEach(x=>x.setAttribute('aria-pressed',x===b));});
@@ -712,8 +708,7 @@ function tabSeries(el){ const p=project; if(p.kind!=='series'||!p.series){
    <button class="btn small secondary" data-ep-split="${i}">拆分呢集</button>
    <button class="btn small danger" data-ep-del="${i}">${t('delete')}</button>
   </div></div>`).join('')}
- </div>${adSlot()}`;
- bindAd();
+ </div>`;
  const eps=()=>project.series.episodes;
  const bindEp=(attr,field)=>$$('#tabBody ['+attr+']').forEach(inp=>inp.onchange=()=>{
    eps()[Number(inp.getAttribute(attr))][field]=inp.value;saveProject();});
@@ -864,8 +859,7 @@ function tabRewrite(el){ const p=project; const ctx=rewriteContext();
    <span class="badge">${esc(v.at.slice(0,16).replace('T',' '))} · ${v.scenes.length} 場</span></div>
    <button class="btn small secondary" data-rw-restore="${v.id}">回復呢個版本</button></div>`).join('')
   :'<p class="muted small">未有備份版本；第一次改寫前會自動備份。</p>'}
- </div>${adSlot()}`;
- bindAd();
+ </div>`;
  $$('#tabBody [data-rw-mode]').forEach(b=>b.onclick=()=>{rs.mode=b.dataset.rwMode;render();});
  $$('#tabBody [data-rw-lock]').forEach(c=>c.onchange=()=>{rs.locks[c.dataset.rwLock]=c.checked;});
  $$('#tabBody [data-rw-seglock]').forEach(c=>c.onchange=()=>{
@@ -1013,8 +1007,7 @@ function tabLanguages(el){ const p=project; const langs=ensureLanguages();
  語言 QC 要逐版聽清語言啱唔啱、字幕同步、用字地區化，打勾先可以標完成——唔信檔名標示。</p>
  ${codes.length?codes.map(code=>langVersionHtml(code,voices)).join('')
   :'<p class="muted">未有語言版本，撳上面加廣東話／普通話／台灣繁體／英文版。</p>'}
- </div>${adSlot()}`;
- bindAd();
+ </div>`;
  $('#langMain').onchange=e=>{langs.main=e.target.value;saveProject();render();};
  $$('#tabBody [data-lang-add]').forEach(b=>b.onclick=()=>{
    langEpData(b.dataset.langAdd,true);saveProject();render();
@@ -2239,8 +2232,7 @@ function tabMv(el){ const p=project; const mv=ensureMv(p); preloadFrames(p);
  <button class="btn warm" id="mvRender">⬇ 輸出 MV（連音樂）</button></div>
  <p class="muted small">輸出會即時播放全首歌一次錄低，格式按你瀏覽器支援（MP4 或 WebM）明示；請唔好切走分頁。未上載音樂就輸出唔到連音樂版，可以先去「動畫樣片」頁出無聲樣片。</p>
  <div id="mvStatus" class="small" aria-live="polite"></div></div>
- ${adSlot()}`;
- bindAd();
+ `;
  const cv=$('#mvStage'),ctx=cv.getContext('2d'); drawStageAt(ctx,w,h,p,0);
  const collect=()=>{ const lt=$('#mvLyrics'); if(lt)mv.lyrics=lt.value;
   p.background=p.background||{}; p.background.settingText=$('#mvSetting').value.trim();
@@ -2363,8 +2355,7 @@ function tabCreate(el){ const p=project; let photoUrl='';
  <div class="two"><label class="field"><span>供應商</span><select id="crApiProvider">${C.VIDEO_API_PROVIDERS.map(v=>'<option value="'+v.id+'">'+v.zh+'——'+v.note+'</option>').join('')}</select></label>
  <label class="field"><span>你嘅 Key（只用呢次，唔儲存）</span><input type="password" id="crApiKey" autocomplete="off"></label></div>
  <button class="btn" id="crApiSend">預覽後送出第一鏡生成</button>
- <div id="crApiStatus" class="small" aria-live="polite"></div></div>${adSlot()}`;
- bindAd();
+ <div id="crApiStatus" class="small" aria-live="polite"></div></div>`;
  $('#crPhoto').onchange=e=>{const f=e.target.files[0];if(!f)return;
   photoUrl=URL.createObjectURL(f);
   $('#crPhotoBox').innerHTML='<img src="'+photoUrl+'" alt="你上載嘅相" style="max-width:100%;border-radius:12px">';};
@@ -2452,8 +2443,7 @@ function tabEdit(el){ const p=project;
  <button class="btn secondary" id="edShareFile">⬇ 項目檔案</button></div>
  <label class="field"><span>貼上對方俾你嘅分享連結／代碼</span><textarea id="edShareIn"></textarea></label>
  <button class="btn secondary" id="edShareOpen">開啟分享項目</button>
- <div id="edShareBox" class="small"></div></details></div>${adSlot()}`;
- bindAd();
+ <div id="edShareBox" class="small"></div></details></div>`;
  const rerender=()=>{saveProject();render();};
  $$('[data-trim]').forEach(inp=>inp.onchange=()=>{p.scenes=C.timelineTrim(p.scenes,Number(inp.dataset.trim),Number(inp.value));rerender();});
  $$('[data-split]').forEach(b=>b.onclick=()=>{p.scenes=C.timelineSplit(p.scenes,Number(b.dataset.split));rerender();});
@@ -2518,8 +2508,7 @@ function tabFx(el){ const p=project;
  <option>YouTube</option><option>Instagram Reels</option><option>TikTok</option><option>小紅書</option><option>Bilibili</option><option>Facebook</option></select></label>
  <label class="field"><span>幾時提醒</span><input type="datetime-local" id="fxPubWhen"></label></div>
  <button class="btn" id="fxPubAdd">加提醒</button>
- <div id="fxPubBox" class="small"></div></details></div>${adSlot()}`;
- bindAd();
+ <div id="fxPubBox" class="small"></div></details></div>`;
  const cv=$('#fxDraw'),ctx=cv.getContext('2d'); ctx.lineWidth=8;ctx.lineCap='round'; /* Apple Pencil: pointer events + pressure */
  let drawing=false,last=null;
  const pos=e=>{const r=cv.getBoundingClientRect();
@@ -2607,8 +2596,7 @@ n3|朋友鼓勵佢|再試一次&gt;n2</textarea></label>
  <details><summary><strong>🖼 回憶相簿動畫</strong></summary>
  <label class="field"><span>上載相（可多選，只喺你部裝置）</span><input type="file" id="moPhotos" accept="image/*" multiple></label>
  <label class="field"><span>主題</span><input type="text" id="moTheme" placeholder="例如：婆婆八十大壽"></label>
- <button class="btn warm" id="moAlbumGo">變相簿動畫</button></details></div>${adSlot()}`;
- bindAd();
+ <button class="btn warm" id="moAlbumGo">變相簿動畫</button></details></div>`;
  $('#moDocFile').onchange=e=>{const f=e.target.files[0];if(!f)return;
   f.text().then(txt=>{$('#moDocText').value=txt;});};
  $('#moDocGo').onclick=()=>{ const scenes=C.docToScenes($('#moDocText').value,12);
@@ -2677,8 +2665,7 @@ function tabAudio2(el){ const p=project;
  <details><summary><strong>📦 範本庫（檔案分享）</strong></summary>
  <div class="row"><button class="btn" id="auTplExport">⬇ 匯出做範本檔案</button>
  <label class="btn secondary" style="cursor:pointer">匯入範本檔案<input type="file" id="auTplImport" accept="application/json" class="sr"></label></div>
- <p class="small muted">範本唔含 Key 同音樂，傳俾朋友匯入就用到你嘅分鏡同設定。</p></details></div>${adSlot()}`;
- bindAd();
+ <p class="small muted">範本唔含 Key 同音樂，傳俾朋友匯入就用到你嘅分鏡同設定。</p></details></div>`;
  $$('[data-sfx]').forEach(b=>b.onclick=()=>{ const s=C.SFX_LIBRARY.find(x=>x.id===b.dataset.sfx);
   try{ const ac=new (window.AudioContext||window.webkitAudioContext)();
    const o=ac.createOscillator(),g=ac.createGain(); o.type=s.type;o.frequency.value=s.freq;
@@ -2729,8 +2716,7 @@ function tabPublish2(el){ const p=project;
  <button class="btn" id="puHostGo">出主播分鏡</button></details>
  <details><summary><strong>☁️ 自己雲端備份引導</strong></summary>
  <ol class="small">${C.CLOUD_BACKUP_STEPS.map(s=>'<li>'+esc(s)+'</li>').join('')}</ol>
- <button class="btn" id="puBackup">⬇ 匯出備份 JSON（唔含 Key）</button></details></div>${adSlot()}`;
- bindAd();
+ <button class="btn" id="puBackup">⬇ 匯出備份 JSON（唔含 Key）</button></details></div>`;
  $('#puFollowDl').onclick=()=>{const f=C.seriesFollowPack(p);
   downloadText((p.title||'anistage')+'-follow-pack.txt',
    f.title+' 追更包\n'+f.checklist.join('\n')+'\n\n'+
@@ -2784,8 +2770,7 @@ function tabLife(el){ const p=project;
  <div class="why">${esc(C.oldPhotoPlan().local)}<br>${esc(C.oldPhotoPlan().handoff)}<br>${esc(C.oldPhotoPlan().consent)}</div>
  <label class="field"><span>上載舊相（本機）</span><input type="file" id="lfOld" accept="image/*"></label>
  <div id="lfOldBox"></div>
- <button class="btn" id="lfOldGo">本機濾鏡預覽＋套用到第一鏡</button></details></div>${adSlot()}`;
- bindAd();
+ <button class="btn" id="lfOldGo">本機濾鏡預覽＋套用到第一鏡</button></details></div>`;
  const applyScenes=(scenes,title,msg)=>{p.scenes=scenes;p.title=title;saveProject();
   studioTab='animate';render();toast(msg);};
  $('#lfGo').onclick=()=>{const plan=C.lifeTemplatePlan($('#lfTpl').value,$('#lfNames').value);
@@ -2834,8 +2819,7 @@ function tabFun(el){ const p=project;
  <label class="field"><span>想寵物講咩（一行一句）</span><textarea id="fuPetLines" placeholder="大家好，我係波波&#10;今日去公園玩"></textarea></label>
  <div class="row"><button class="btn secondary" id="fuPetSound">▶ 試聽寵物聲</button>
  <button class="btn warm" id="fuPetGo">出寵物動畫分鏡</button></div>
- <p class="small muted">${esc(C.petVoicePlan('cat','','').note)}</p></details></div>${adSlot()}`;
- bindAd();
+ <p class="small muted">${esc(C.petVoicePlan('cat','','').note)}</p></details></div>`;
  $('#fuHighlight').onclick=()=>{ const plan=C.highlightPlan($('#fuTranscript').value,$('#fuTarget').value);
   if(!plan.scenes.length){toast('先貼逐字稿');return;}
   p.scenes=plan.scenes; p.title='精華版'; saveProject();
@@ -2931,8 +2915,7 @@ function tabOneClick(el){ const p=project; if(!p.taskHistory)p.taskHistory=[];
  <button class="btn small" id="ocHandoff">⬇ API 交接包 JSON</button>
  <button class="btn small secondary" id="ocCli">⬇ CLI 交接說明</button></div>
  <div id="ocSetInfo" class="small" aria-live="polite"></div></details>
- </div>${adSlot()}`;
- bindAd();
+ </div>`;
  const renderHistory=()=>{ $('#ocHistory').innerHTML=p.taskHistory.length?
   p.taskHistory.map(h=>`<div class="why">${esc(h.status)} · <strong>${esc(h.title)}</strong>
    <span class="muted small">${esc(h.detail||'')} · ${esc(String(h.at||'').slice(0,16).replace('T',' '))}</span>
@@ -3043,8 +3026,7 @@ function tabMaterials(el){ const p=project; if(!p.materials)p.materials=[];
  <div class="row"><button class="btn" id="mtAdd">加入素材庫</button>
  <label style="flex:1">搜尋 <input type="text" id="mtSearch" placeholder="打標籤或名"></label></div>
  <div id="mtList"></div>
- <button class="btn secondary" id="mtLedger">⬇ 授權清單</button></details></div>${adSlot()}`;
- bindAd();
+ <button class="btn secondary" id="mtLedger">⬇ 授權清單</button></details></div>`;
  const renderList=()=>{ const list=C.materialSearch(p.materials,$('#mtSearch').value);
   $('#mtList').innerHTML=list.length?list.map(m=>'<div class="shot"><div class="shot-head"><strong>'+
    (m.favorite?'⭐ ':'')+esc(m.name)+'</strong><span class="badge">'+esc(m.kind)+'</span></div>'+
@@ -3098,8 +3080,7 @@ function tabTimeline2(el){ const p=project; const mt=C.multitrackPlan(p.scenes);
  <button class="btn" id="tlMcp">⬇ 匯出 Agent 項目 JSON</button></details>
  <details><summary><strong>🏆 輸出分級（無水印）</strong></summary>
  <table class="plan"><tr><th>級別</th><th>解像度</th><th>水印</th><th>費用</th></tr>
- ${C.outputTiers().map(x=>'<tr><td>'+x.zh+'</td><td>'+x.res+'</td><td>'+x.watermark+'</td><td>'+esc(x.cost)+'</td></tr>').join('')}</table></details></div>${adSlot()}`;
- bindAd();
+ ${C.outputTiers().map(x=>'<tr><td>'+x.zh+'</td><td>'+x.res+'</td><td>'+x.watermark+'</td><td>'+esc(x.cost)+'</td></tr>').join('')}</table></details></div>`;
  const cv=$('#tlPreview'),ctx=cv.getContext('2d');
  const drawFx=(id,prog)=>{ ctx.clearRect(0,0,640,360);
   ctx.save(); ctx.fillStyle='#1b1f4b';ctx.fillRect(0,0,640,360);
@@ -3227,8 +3208,7 @@ function tabExport(el){ const p=project;
  ${settings.mode==='pro'?`<div class="card" style="box-shadow:none"><h3>${t('proOnly')}</h3>
  <p class="small muted">${t('costEst')}：${p.scenes.length} 鏡 × 外部逐鏡生成（按平台點數，官網為準）；本機樣片 $0。
  ${t('batchQueue')}：逐鏡 AI 生圖會逐張確認傳送，唔會一次過燒晒額度。Seed 記錄喺項目 JSON。</p></div>`:''}
- </div>${adSlot()}`;
- bindAd();
+ </div>`;
  $('#exVideo').onclick=()=>{studioTab='animate';render();};
  $('#exSrt').onclick=()=>downloadText((p.title||'anistage')+'.srt',C.buildSrt(p.scenes));
  $('#exCsv').onclick=()=>downloadText((p.title||'anistage')+'-storyboard.csv',C.buildCsv(p.scenes,p,allAssets()),'text/csv;charset=utf-8');
@@ -3439,15 +3419,13 @@ function renderHelp(){ const el=$('#view-help');
  <h3>${t('privacyTitle')}</h3><p>${t('privacyBody')}</p>
  <h3>${t('termsTitle')}</h3><p>${t('termsBody')}</p>
  <h3>${t('safetyTitle')}</h3><p>${t('safetyBody')}</p>
- <h3>${t('adLabel')}</h3><p>${t('adBody')} ${t('adDemoNote')}</p>
- <div class="switch-row"><label><input type="checkbox" id="hAdFree" ${settings.adFreeDemo?'checked':''}> ${t('adFree')}</label></div>
+ <h3>${t('adLabel')}</h3><p>${t('adBody')}</p>
  <h3>關於名稱</h3><p><strong>逐幀工坊 AniStage Studio</strong>。商標／域名／社交帳號未查，正式推廣前要查。</p>
  <p class="muted small">版本 v${C.VERSION} · 純前端 PWA · 零追蹤 · Key 只存裝置</p></div>`;
  $('#hFont').onchange=e=>{settings.font=e.target.value;saveSettings();};
  $('#hContrast').onchange=e=>{settings.contrast=e.target.checked;saveSettings();};
  $('#hMotion').onchange=e=>{settings.reduceMotion=e.target.checked;saveSettings();};
  $('#hFocus').onchange=e=>{settings.focus=e.target.checked;saveSettings();render();};
- $('#hAdFree').onchange=e=>{settings.adFreeDemo=e.target.checked;saveSettings();toast(t('adFree'));};
  $('#hChurch').onchange=e=>{ensureProject();project.church=e.target.checked;saveProject();toast(e.target.checked?'教會模式：永不賣廣告':'已關閉教會模式');};
 }
 

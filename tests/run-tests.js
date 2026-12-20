@@ -83,14 +83,7 @@ ok('templates present',C.TEMPLATES.length>=6);
 ok('styles >=10',C.STYLES.length>=10);
 
 console.log('public version');
-ok('version is 2.5.0',C.VERSION==='2.5.0'&&ver.version==='2.5.0');
-ok('ad never visible adult',C.adVisible({audience:'adult'})===false);
-ok('ad never visible teen',C.adVisible({audience:'teen'})===false);
-['kids','senior','sen','church'].forEach(a=>ok('ad hidden '+a,C.adVisible({audience:a})===false));
-ok('ad hidden church flag',C.adVisible({audience:'adult',church:true})===false);
-ok('ad hidden focus',C.adVisible({audience:'adult',focus:true})===false);
-ok('ad hidden closed',C.adVisible({audience:'adult',adClosed:true})===false);
-ok('ad hidden ad-free demo',C.adVisible({audience:'adult',adFreeDemo:true})===false);
+ok('version is 2.5.1',C.VERSION==='2.5.1'&&ver.version==='2.5.1');
 const pubFiles=['index.html','js/app.js','js/i18n.js','README.md','README.zh-CN.md','README.en.md',
  'docs/MONETIZATION.md','docs/PLATFORM_RECOMMENDATION.md','docs/PRODUCT_COMPARISON.md']
  .map(f=>fs.readFileSync(path.join(root,f),'utf8')).join('\n');
@@ -100,7 +93,7 @@ const priv=fs.readFileSync(path.join(root,'docs/PRIVACY.md'),'utf8');
 const terms=fs.readFileSync(path.join(root,'docs/TERMS.md'),'utf8');
 ok('privacy trilingual + key on device',priv.includes('私隱說明')&&priv.includes('私隐说明')&&priv.includes('Privacy')&&priv.includes('只存你部裝置'));
 ok('terms trilingual + safety',terms.includes('條款')&&terms.includes('条款')&&terms.includes('Terms')&&terms.includes('冒充真人'));
-ok('license all rights reserved',fs.readFileSync(path.join(root,'LICENSE'),'utf8').includes('All rights reserved'));
+ok('license MIT',fs.readFileSync(path.join(root,'LICENSE'),'utf8').includes('MIT License'));
 ok('og meta present, no fake og:url',html.includes('og:title')&&html.includes('og:image')&&!/property="og:url" content="https/.test(html));
 ok('kids companion hides keys nav',allJs.includes("kids?'none':''")&&allJs.includes('kidsLock'));
 
@@ -628,7 +621,7 @@ ok('concat comparison doc',fs.readFileSync(path.join(root,'docs/PRODUCT_COMPARIS
 ok('v24 ui wired',allJs.includes('tabTimeline2')&&allJs.includes('關鍵幀曲線'));
 
 
-ok('no ads policy',C.adVisible({})===false&&C.adVisible({audience:'adult'})===false&&allJs.includes('冇廣告版'));
+ok('no ads policy',!allJs.includes('adSlot')&&!allJs.includes('adVisible')&&!allJs.includes('adFreeDemo')&&allJs.includes('冇廣告'));
 
 /* v2.5.0 MoneyPrinterTurbo 借鑑 */
 ok('oneclick steps plain',C.ONECLICK_STEPS.length===7&&C.ONECLICK_STEPS.every(x=>x.plain));

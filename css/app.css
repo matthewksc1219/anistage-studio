@@ -11,7 +11,7 @@ body{margin:0;font-family:"PingFang HK","PingFang TC","Microsoft JhengHei","Noto
 body.font-large{--font:19px}body.font-xl{--font:22px}
 body.contrast{--bg:#ffffff;--surface:#ffffff;--surface2:#f0f0f0;--ink:#000000;--muted:#222222;--line:#000000;--accent:#2a1a9e;--shadow:none}
 body.reduce-motion *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
-body.focus .ad-slot,body.focus .decor{display:none!important}
+body.focus .decor{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 .skip{position:absolute;left:-999px;top:0;background:var(--accent);color:#fff;padding:10px 16px;z-index:99;border-radius:0 0 12px 0}
 .skip:focus{left:0}
@@ -75,7 +75,6 @@ canvas.stage{width:100%;height:auto;border-radius:16px;background:#111;display:b
 .frame-img{width:100%;height:auto;border-radius:12px;border:1px solid var(--line);display:block;background:#222}
 .frame-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}
 pre.prompt{white-space:pre-wrap;word-break:break-word;background:var(--surface2);border-radius:12px;padding:13px;font-size:.86em;line-height:1.55}
-.ad-slot{border:1.5px dashed var(--line);border-radius:16px;padding:16px;margin:20px 0;background:var(--surface);color:var(--muted)}
 .footer{display:flex;flex-wrap:wrap;gap:8px 22px;justify-content:center;padding:22px 16px 34px;color:var(--muted);font-size:.88em;border-top:1px solid var(--line)}
 .update-bar,.kids-bar{max-width:1080px;margin:12px auto 0;padding:13px 18px;border-radius:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .update-bar{background:#eef3ff;border:1.5px solid var(--accent)}
